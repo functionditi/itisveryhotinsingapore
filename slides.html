@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<title>itishotinsingapore</title>
+
+<!-- p5 + riso -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<!-- <script src="./lib/p5.grain.min.js"></script> -->
+<script src="./libs/p5.riso.js"></script>
+
+<style>
+    html,
+    body {
+        padding: 0;
+        margin: 0;
+        background: transparent;
+    }
+
+    #sketch-holder canvas {
+        background: transparent;
+        display: block;
+    }
+</style>
+
+<script>
+
+    let gsteps = 20;
+    let captureSaved = false;
+    let itismeImg, dog;
+
+    function preload() {
+        try { baseFont = loadFont("fonts/ALTPicaro-Regular.otf"); } catch (e) { }
+        try { precipFont = loadFont("fonts/ALTNadrey-Regular.otf"); } catch (e) { }
+        try { itismeImg = loadImage("itisme.jpg"); } catch (e) { }
+        try { dog = loadImage("istockphoto-1657162188-612x612.jpg"); } catch (e) { }
+        try { chatgpt = loadImage("chatterjeegupta.jpg"); } catch (e) { }
+    }
+
+    function setup() {
+        createCanvas(windowWidth, windowHeight).parent('sketch-holder');
+        pixelDensity(1);
+        blue = new Riso('blue');
+        red = new Riso('red');
+        yellow = new Riso('fluorescentgreen');
+        orange = new Riso('fluorescentpink');
+        green = new Riso('fluorescentgreen');
+        purple = new Riso('purple');
+        pink = new Riso('fluorescentpink');
+        lightpink = new Riso('BISQUE');
+        mist = new Riso('mist');
+        indigo = new Riso('indigo');
+        clear();
+
+        // yellow.cutout(pink);
+        // pink.cutout(orange);
+        // yellow.cutout(orange);
+
+        if (baseFont) {
+            orange.textFont(baseFont);
+        }
+        noLoop();
+    }
+
+    function draw() {
+        clear();
+
+
+
+        clearRiso();
+        // yellow.fill(255);
+        // yellow.rect(0, 0, width, height);
+        // const steps = max(1, gsteps);
+        // const stepHeight = height * 1 / steps;
+        // for (let i = 0; i < steps; i++) {
+        //     const t = steps === 1 ? 0 : i / (steps - 1);
+        //     const shade = round(lerp(0, 255, t));
+        //     yellow.fill(shade);
+        //     yellow.noStroke();
+        //     yellow.rect(0, i * stepHeight, width, stepHeight);
+        // }
+
+        const rectTop = 0;
+        const rectBottom = (3 / 4) * height;
+        const splitX = (3 / 5) * width;
+
+        orange.push();
+
+        orange.scale(0.1);
+        orange.translate(200, 200);
+        orange.noFill();
+        orange.strokeWeight(20);
+        orange.stroke(255);
+        orange.rect(0, rectTop, splitX, rectBottom);
+        orange.rect(splitX, rectTop, width - splitX, rectBottom);
+
+        const leftRectWidth = splitX;
+        const rightRectWidth = width - splitX;
+        const leftRectHeight = rectBottom;
+        const leftRectCenterX = leftRectWidth / 2;
+        const rightRectCenterX = splitX + rightRectWidth / 2;
+        const leftRectCenterY = rectBottom / 2;
+
+        orange.noStroke();
+        orange.fill(255);
+        orange.textAlign(CENTER, TOP);
+        orange.textSize(leftRectHeight);
+        const leftTextWidth = orange.textWidth('CTRL');
+        const rightTextWidth = orange.textWidth('+R');
+        const textHeight = orange.textAscent() + orange.textDescent();
+        const leftScaleX = leftTextWidth > 0 ? leftRectWidth / leftTextWidth : 1;
+        const rightScaleX = rightTextWidth > 0 ? rightRectWidth / rightTextWidth : 1;
+        const leftScaleY = 1.4;
+        const rightScaleY = 1.4;
+
+        orange.push();
+        orange.translate(leftRectCenterX, rectTop - 310);
+        orange.scale(leftScaleX, leftScaleY);
+        orange.text('CTRL', 0, 0);
+        orange.pop();
+
+        orange.push();
+        orange.translate(rightRectCenterX, rectTop - 310);
+        orange.scale(rightScaleX, rightScaleY);
+        orange.text('+R', 0, 0);
+        orange.pop();
+
+        const textFontToUse = baseFont;
+        // blue.noStroke();
+        // blue.fill(255);
+        // blue.textAlign(LEFT, TOP);
+        // blue.textSize(40);
+        // blue.textFont(precipFont)
+        // blue.textLeading(50);
+        // blue.text('01', 205, 50);
+
+        orange.pop();
+
+        blue.noStroke();
+        blue.fill(255);
+        blue.textAlign(LEFT, TOP);
+        blue.textSize(90);
+        blue.textFont(baseFont)
+        blue.textLeading(70);
+        //blue.text('WHAT DOES CONTROL MEAN?', 250, 0, 3 * width / 4);
+
+
+        blue.image(chatgpt, width / 8, height / 3, 686 / 2, 1024 / 2);
+
+
+
+        orange.cutout(blue)
+        yellow.cutout(orange)
+
+
+
+
+
+        drawRiso();
+
+
+        // if (!captureSaved) {
+        //     captureSaved = true;
+        //     saveCanvas(`progress/capture-${year()}${nf(month(), 2)}${nf(day(), 2)}-${nf(hour(), 2)}${nf(minute(), 2)}${nf(second(), 2)}-${Date.now()}`, 'png');
+        // }
+
+
+    }
+</script>
+
+<body>
+    <div id="sketch-holder"></div>
+</body>
+
+</html>

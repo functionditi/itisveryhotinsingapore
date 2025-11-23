@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<title>itishotinsingapore</title>
+
+<!-- p5 + riso -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<!-- <script src="./lib/p5.grain.min.js"></script> -->
+<script src="./libs/p5.riso.js"></script>
+
+<style>
+    body {
+        padding: 0;
+        margin: 0;
+    }
+</style>
+
+<script>
+
+    let gsteps = 20;
+    let captureSaved = false;
+    let itismeImg;
+
+    function preload() {
+        try { baseFont = loadFont("fonts/ALTPicaro-Regular.otf"); } catch (e) { }
+        try { precipFont = loadFont("fonts/ALTNadrey-Regular.otf"); } catch (e) { }
+        try { itismeImg = loadImage("itisme.jpg"); } catch (e) { }
+    }
+
+    function setup() {
+        createCanvas(windowWidth, windowHeight).parent('sketch-holder');
+        pixelDensity(1);
+        blue = new Riso('blue');
+        red = new Riso('red');
+        yellow = new Riso('fluorescentgreen');
+        orange = new Riso('fluorescentpink');
+        green = new Riso('fluorescentgreen');
+        purple = new Riso('purple');
+        pink = new Riso('fluorescentpink');
+        lightpink = new Riso('BISQUE');
+        mist = new Riso('mist');
+        indigo = new Riso('indigo');
+        background(255);
+
+        // yellow.cutout(pink);
+        // pink.cutout(orange);
+        // yellow.cutout(orange);
+
+        if (baseFont) {
+            orange.textFont(baseFont);
+        }
+    }
+
+    function draw() {
+
+        background(255);
+
+
+
+        clearRiso();
+        // yellow.fill(255);
+        // yellow.rect(0, 0, width, height);
+        // const steps = max(1, gsteps);
+        // const stepHeight = height * 1 / steps;
+        // for (let i = 0; i < steps; i++) {
+        //     const t = steps === 1 ? 0 : i / (steps - 1);
+        //     const shade = round(lerp(0, 255, t));
+        //     yellow.fill(shade);
+        //     yellow.noStroke();
+        //     yellow.rect(0, i * stepHeight, width, stepHeight);
+        // }
+
+        const rectTop = 0;
+        const rectBottom = (3 / 4) * height;
+        const splitX = (3 / 5) * width;
+
+        orange.noFill();
+        orange.strokeWeight(8);
+        orange.stroke(255);
+        orange.rect(0, rectTop, splitX, rectBottom);
+        orange.rect(splitX, rectTop, width - splitX, rectBottom);
+
+        const leftRectWidth = splitX;
+        const rightRectWidth = width - splitX;
+        const leftRectHeight = rectBottom;
+        const leftRectCenterX = leftRectWidth / 2;
+        const rightRectCenterX = splitX + rightRectWidth / 2;
+        const leftRectCenterY = rectBottom / 2;
+
+        orange.noStroke();
+        orange.fill(255);
+        orange.textAlign(CENTER, TOP);
+        orange.textSize(leftRectHeight);
+        const leftTextWidth = orange.textWidth('CTRL');
+        const rightTextWidth = orange.textWidth('+R');
+        const textHeight = orange.textAscent() + orange.textDescent();
+        const leftScaleX = leftTextWidth > 0 ? leftRectWidth / leftTextWidth : 1;
+        const rightScaleX = rightTextWidth > 0 ? rightRectWidth / rightTextWidth : 1;
+        const leftScaleY = 1.49;
+        const rightScaleY = 1.49;
+
+        orange.push();
+        orange.translate(leftRectCenterX, rectTop - 350);
+        orange.scale(leftScaleX, leftScaleY);
+        orange.text('CTRL', 0, 0);
+        orange.pop();
+
+        orange.push();
+        orange.translate(rightRectCenterX, rectTop - 350);
+        orange.scale(rightScaleX, rightScaleY);
+        orange.text('+R', 0, 0);
+        orange.pop();
+
+        //    orange.cutout(yellow);
+        yellow.cutout(orange);
+
+        const blueTextY = height * 0.75;
+        blue.noStroke();
+        blue.fill(255);
+        blue.textAlign(LEFT, TOP);
+        blue.textSize(90);
+        yellow.textAlign(LEFT, TOP);
+        yellow.textSize(90);
+        const textFontToUse = baseFont || precipFont;
+        if (textFontToUse) {
+            blue.textFont(textFontToUse);
+            yellow.textFont(textFontToUse);
+        }
+
+
+        yellow.fill(255); // ensure the yellow plate is tinted with its RISO color
+        yellow.noStroke();
+
+        const prefix = "Ongoing ";
+        const highlight = "(and hopefully gracefull)";
+        const suffix = "negotiations with control in my \ndesign practice.";
+        let textX = 0;
+
+        blue.textLeading(50);
+        blue.text(prefix, textX, blueTextY);
+        textX += blue.textWidth(prefix);
+        yellow.text(highlight, textX, blueTextY);
+        textX += yellow.textWidth(highlight);
+        textX = 0;
+        blue.text(suffix, textX, blueTextY + 50, width);
+
+        yellow.textFont(precipFont)
+        yellow.text("A sharing by Aditi Neti!", textX + 650, blueTextY + 100);
+        // blue.textSize(30)
+        // blue.text("A SHARING BY ADITI NETI", 0, height * 0.96)
+
+        if (itismeImg) {
+            const imageWidth = height + 110;
+            const imageHeight = (itismeImg.height / itismeImg.width) * imageWidth;
+            yellow.push();
+            yellow.imageMode(CENTER);
+            yellow.image(itismeImg, leftRectCenterX, leftRectCenterY, imageWidth, imageHeight);
+            yellow.pop();
+        }
+
+        orange.cutout(blue)
+        yellow.cutout(orange)
+
+        drawRiso();
+
+        // if (!captureSaved) {
+        //     captureSaved = true;
+        //     saveCanvas(`progress/capture-${year()}${nf(month(), 2)}${nf(day(), 2)}-${nf(hour(), 2)}${nf(minute(), 2)}${nf(second(), 2)}-${Date.now()}`, 'png');
+        // }
+
+
+
+    }
+</script>
+
+<body>
+    <div id="sketch-holder"></div>
+</body>
+
+</html>

@@ -1,0 +1,3200 @@
+<!doctype html>
+<html lang="en">
+<title>itishotinsingapore</title>
+
+<!-- p5 + riso -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<!-- <script src="./lib/p5.grain.min.js"></script> -->
+<script src="./libs/p5.riso.js"></script>
+
+<style>
+    @font-face {
+        font-family: 'ALTPicaro';
+        src: url('fonts/ALTPicaro-Regular.otf') format('opentype');
+        font-weight: normal;
+        font-style: normal;
+    }
+
+    html,
+    body {
+        padding: 0;
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        min-height: 100vh;
+    }
+
+    body {
+        position: relative;
+        font-family: 'ALTPicaro', 'Helvetica Neue', sans-serif;
+    }
+
+    #sketch-holder {
+        width: 100%;
+        height: 100%;
+        min-height: 100vh;
+        position: relative;
+        z-index: 0;
+    }
+
+    canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        min-height: 100vh;
+    }
+</style>
+
+<script>
+    const API_KEY = 'b4c325fb8aaa17dd292d1fafa18eba8c';
+    const CITY = 'Singapore'; // change if needed
+    const WEATHER_URL = `https://api.openweathermap.org/data/2.5/weather?q=${CITY}&appid=${API_KEY}`;
+
+    const CLEAR_NOTE_BORDER_WEIGHT = 20;
+    const NOTE_ONE_CIRCLE_DIAMETER = 50;
+    const NOTE_ONE_BORDER_WEIGHT = 5;
+    const NOTE_TWO_DIAMOND_WIDTH = 30;
+    const NOTE_TWO_DIAMOND_HEIGHT = 90;
+    const NOTE_TWO_BORDER_WEIGHT = 20;
+    const NOTE_TWO_CORNER_RADIUS = 24;
+    const NOTE_TWO_ROTATION = Math.PI / 4;
+    const NOTE_TWO_BASE_VERTICES = [
+        { x: -NOTE_TWO_DIAMOND_WIDTH / 2, y: -NOTE_TWO_DIAMOND_HEIGHT / 2 },
+        { x: NOTE_TWO_DIAMOND_WIDTH / 2, y: -NOTE_TWO_DIAMOND_HEIGHT / 2 },
+        { x: NOTE_TWO_DIAMOND_WIDTH / 2, y: NOTE_TWO_DIAMOND_HEIGHT / 2 },
+        { x: -NOTE_TWO_DIAMOND_WIDTH / 2, y: NOTE_TWO_DIAMOND_HEIGHT / 2 }
+    ];
+    const NOTE_TWO_VERTICES = NOTE_TWO_BASE_VERTICES.map(({ x, y }) => {
+        const cosR = Math.cos(NOTE_TWO_ROTATION);
+        const sinR = Math.sin(NOTE_TWO_ROTATION);
+        return {
+            x: x * cosR - y * sinR,
+            y: x * sinR + y * cosR
+        };
+    });
+    const NOTE_THREE_BORDER_WEIGHT = 20;
+    const NOTE_THREE_SHAPE_LIFE = 150;
+    const NOTE_FOUR_BORDER_WEIGHT = 2;
+    const NOTE_FOUR_SHAPE_LIFE = 150;
+    const NOTE_FIVE_BORDER_WEIGHT = 2;
+    const NOTE_FIVE_SHAPE_LIFE = 150;
+    const NOTE_SIX_BORDER_WEIGHT = 2;
+    const NOTE_808_BORDER_WEIGHT = 8;
+    const LIFE_OF_SHAPES = 600;
+    const GRID_RIGHT_MARGIN = 0;
+    const LOG_SQUARE_INNER_MARGIN = 0;
+    const SHAPE_OVERSIZE_MULTIPLIER = 4.15;
+    const SHAPE_VERTEX_MARKER_SIZE = 30;
+    const VERTEX_JITTER_RANGE = 50;
+    const VERTEX_JITTER_SPEED = 0.001;
+    const VERTEX_JITTER_NOISE_STEP = 0.1;
+    const SHAPE_JITTER_SEEDS = {
+        clearNote: 0,
+        noteTwo: 1,
+        noteThree: 2,
+        noteFour: 3,
+        noteFive: 4,
+        noteSix: 5,
+        note808: 6,
+        humidity: 7,
+        temperature: 8
+    };
+    const SHAPE_PLACEMENT_MARGIN = 0;
+    const VERTEX_MARKER_COLOR = '#4B0082';
+    const SCALE_TIMINGS = {
+        appearGrow: 0.05,
+        appearSettle: 0.05,
+        disappearGrow: 0.05,
+        disappearShrink: 0.2
+    };
+    const NOTE_THREE_SCALE = 0.45;
+    const NOTE_THREE_BASE_VERTICES = [
+        { x: -83, y: -108 },
+        { x: -78, y: 140 },
+        { x: 70, y: 145 },
+        { x: -27, y: 83 }
+    ];
+    const NOTE_THREE_VERTICES = NOTE_THREE_BASE_VERTICES.map(({ x, y }) => ({
+        x: x * NOTE_THREE_SCALE,
+        y: y * NOTE_THREE_SCALE
+    }));
+    const NOTE_FOUR_VERTICES = [
+        { x: 0, y: -150 },
+        { x: 28, y: -90 },
+        { x: 28, y: -45 },
+        { x: 110, y: -45 },
+        { x: 52, y: -5 },
+        { x: 100, y: 40 },
+        { x: 45, y: 40 },
+        { x: 35, y: 95 },
+        { x: 0, y: 155 },
+        { x: -35, y: 95 },
+        { x: -45, y: 40 },
+        { x: -100, y: 40 },
+        { x: -52, y: -5 },
+        { x: -110, y: -45 },
+        { x: -28, y: -45 },
+        { x: -28, y: -90 }
+    ];
+    const NOTE_FIVE_VERTICES = [
+        { x: -11, y: -55 },
+        { x: -60, y: 41 },
+        { x: 17, y: 88 },
+        { x: 41, y: 46 }
+    ];
+    const NOTE_SIX_VERTICES = [
+        { x: 34, y: -34 },
+        { x: 102, y: -24 },
+        { x: 26, y: 50 },
+        { x: 74, y: 67 }
+    ];
+    const CLEAR_NOTE_VERTICES = [
+        { x: -35, y: -5 },
+        { x: -40, y: 30 },
+        { x: 29, y: 30 },
+        { x: 54, y: -45 },
+        { x: -14, y: -2 },
+        { x: -9, y: -26 }
+    ];
+    const NOTE_808_VERTICES = [
+        { x: -40, y: -21 },
+        { x: -40, y: 30 },
+        { x: 29, y: 30 },
+        { x: 15, y: -11 },
+        { x: -10, y: 5 }
+    ];
+    const NOTE_TWO_BASE_SIZE = Math.max(NOTE_TWO_DIAMOND_WIDTH, NOTE_TWO_DIAMOND_HEIGHT);
+    const NOTE_THREE_BOUND_SIZE = getPolygonBoundSize(NOTE_THREE_VERTICES);
+    const NOTE_FOUR_BOUND_SIZE = getPolygonBoundSize(NOTE_FOUR_VERTICES);
+    const CLEAR_NOTE_BOUND_SIZE = getPolygonBoundSize(CLEAR_NOTE_VERTICES);
+    const NOTE_FIVE_BOUND_SIZE = getPolygonBoundSize(NOTE_FIVE_VERTICES);
+    const NOTE_SIX_BOUND_SIZE = getPolygonBoundSize(NOTE_SIX_VERTICES);
+    const NOTE_808_BOUND_SIZE = getPolygonBoundSize(NOTE_808_VERTICES);
+    const TEMP_DOT_DIAMETER = 28;
+    const TEMP_DOT_SPACING = 28;
+    const TEMP_LABEL_FONT_SCALE = 2;
+    const TEMP_LABEL_FONT_MIN = 16;
+    const TEMP_POLYGON_RADIUS_FACTOR = 0.25;
+    const TEMP_POLYGON_BORDER_WEIGHT = 26;
+    const TEMP_POLYGON_VERTEX_MARKER_SIZE = 28;
+    const TEMP_POLYGON_SIDE_MIN_DIFF = 10;
+    const HUMIDITY_POLYGON_RADIUS_FACTOR = 0.22;
+    const HUMIDITY_POLYGON_BORDER_WEIGHT = 26;
+    const HUMIDITY_POLYGON_SIDE_MIN_DIFF = 8;
+    const CLOUD_LABEL_TEXT = 'CLOUD';
+    const CLOUD_TEXT_HEIGHT_FACTOR = 1;
+    const PRESSURE_LABEL_TEXT = 'PRESSURE';
+    const PRESSURE_TEXT_HEIGHT_FACTOR = 1;
+    const PRESSURE_MIN_WIDTH_FACTOR = 0.35;
+    const PRESSURE_MAX_WIDTH_FACTOR = 1;
+    const PRESSURE_NUMBER_SIZE_FACTOR = 0.28;
+    const PRESSURE_MIN_HPA = 900;
+    const PRESSURE_MAX_HPA = 1050;
+    const WIND_LABEL_TEXT = 'WIND!!!';
+    const WIND_TEXT_HEIGHT_FACTOR = 1;
+    const WIND_WIDTH_SQUISH_FACTOR = 0.7;
+    const MAX_COMPASS_WIND_KNOTS = 40;
+    const PRECIP_SYMBOLS = {
+        drizzle: ',',
+        rain: '.',
+        snow: '*'
+    };
+    const PRECIP_INTENSITY_STACK_COUNTS = {
+        light: 1,
+        moderate: 2,
+        heavy: 3
+    };
+    const PRECIP_SYMBOL_SPACING = 50;
+    const PRECIP_SYMBOL_TEXT_SIZE = 134;
+    const PRECIP_SYMBOL_VERTICAL_GAP = 28;
+    const PRECIP_VOLUME_THRESHOLD_MODERATE = 1.5;
+    const PRECIP_VOLUME_THRESHOLD_HEAVY = 4.0;
+    const PRECIP_INTENSITY_RANK = {
+        light: 0,
+        moderate: 1,
+        heavy: 2
+    };
+    const PRECIP_DRIZZLE_TILT_RAD = Math.PI * 20 / 180;
+    const PRECIP_SYMBOL_VERTICAL_SHIFT_FACTOR = 1.2;
+    const CHECKER_GRID_CELL_WIDTH = 150;
+    const CHECKER_GRID_CELL_HEIGHT = 10;
+    const CLOUD_CHECKER_MIN_WIDTH_FACTOR = 0.25;
+    const CLOUD_CHECKER_MAX_WIDTH_FACTOR = 0.75;
+    const CLOUD_CHECKER_MIN_HEIGHT_FACTOR = 0.25;
+    const CLOUD_CHECKER_MAX_HEIGHT_FACTOR = 0.75;
+    const CLOUD_CHECKER_CELL_SIZE = 40;
+    const CLOUD_CHECKER_BORDER_WEIGHT = 1;
+    const CLOUD_CHECKER_CELL_BORDER_WEIGHT = 4;
+    const CLOUD_CHECKER_FILLED_BORDER_ALPHA = 128;
+
+    const clearNoteShapes = [];
+    const noteOneCircles = [];
+    const noteTwoDiamonds = [];
+    const noteThreeShapes = [];
+    const noteFourShapes = [];
+    const noteFiveShapes = [];
+    const noteSixShapes = [];
+    const note808Shapes = [];
+    const SHAPE_COLLECTIONS = [
+        clearNoteShapes,
+        noteOneCircles,
+        noteTwoDiamonds,
+        noteThreeShapes,
+        noteFourShapes,
+        noteFiveShapes,
+        noteSixShapes,
+        note808Shapes
+    ];
+    let temperaturePolygonCache = { key: null, radii: [] };
+    let humidityPolygonCache = { key: null, radii: [] };
+    let latestTemperaturePolygonVertices = [];
+    let latestTemperatureVertexLabelLimit = 0;
+    let manualTemperatureVertices = [];
+    let manualTempTargetCount = 0;
+    let manualTempPlacementActive = false;
+    let cloudCheckerRect = null;
+    let cloudCheckerPatternCache = { key: null, cols: 0, rows: 0, fillMap: [] };
+
+    const gridLayoutState = {
+        currentColumn: 0,
+        currentRowSlot: 0,
+        totalRowsInitialized: 0,
+        nextRowToClear: 0,
+        config: null
+    };
+
+    function getCanvasBounds() {
+        const w = (typeof width === 'number' && width > 0) ? width : window.innerWidth;
+        const h = (typeof height === 'number' && height > 0) ? height : window.innerHeight;
+        return { w, h };
+    }
+
+    function randomInRange(min, max) {
+        const safeMin = Number.isFinite(min) ? min : 0;
+        const safeMax = Number.isFinite(max) ? max : safeMin;
+        if (safeMax <= safeMin) return safeMin;
+        return safeMin + Math.random() * (safeMax - safeMin);
+    }
+
+    function resolveSequentialPosition() {
+        const config = ensureGridConfig();
+        const { w, h } = getCanvasBounds();
+        const margin = Math.max(0, SHAPE_PLACEMENT_MARGIN || 0);
+        const defaultMinX = Math.min(w, Math.max(0, w * 0.25)) + margin;
+        const defaultMaxX = w - margin;
+        const defaultMinY = margin;
+        const defaultMaxY = h - margin;
+
+        const totalWidth = config ? config.columnSpacing * config.maxColumns : null;
+        const totalHeight = config ? config.rowSpacing * config.maxRows : null;
+        let minX = config ? config.gridLeft + margin : defaultMinX;
+        let maxX = config && Number.isFinite(totalWidth) ? config.gridLeft + totalWidth - margin : defaultMaxX;
+        let minY = config ? config.gridTop + margin : defaultMinY;
+        let maxY = config && Number.isFinite(totalHeight) ? config.gridTop + totalHeight - margin : defaultMaxY;
+
+        const ensureRange = (minVal, maxVal, fallbackMin, fallbackMax, spanFallback) => {
+            if (!Number.isFinite(minVal) || !Number.isFinite(maxVal) || maxVal - minVal < 1) {
+                return [fallbackMin, fallbackMax - (fallbackMin >= fallbackMax ? spanFallback : 0)];
+            }
+            return [minVal, maxVal];
+        };
+
+        const fallbackSpanX = Math.max(1, w - 2 * margin);
+        const fallbackSpanY = Math.max(1, h - 2 * margin);
+        [minX, maxX] = ensureRange(minX, maxX, margin, margin + fallbackSpanX, fallbackSpanX);
+        [minY, maxY] = ensureRange(minY, maxY, margin, margin + fallbackSpanY, fallbackSpanY);
+
+        const x = randomInRange(minX, maxX);
+        const y = randomInRange(minY, maxY);
+        return { x, y, rowIndex: -1, columnIndex: -1 };
+    }
+
+    function drawVertexMarkers(vertices, originX, originY, scaleFactor = 1, shapeSeed = 0) {
+        if (!Array.isArray(vertices) || !vertices.length) return;
+        const size = SHAPE_VERTEX_MARKER_SIZE;
+        const half = size / 2;
+        const positions = [];
+        withJitteredVertices(vertices, shapeSeed, (x, y) => {
+            positions.push({
+                x: originX + x * scaleFactor,
+                y: originY + y * scaleFactor
+            });
+        });
+        for (const { x, y } of positions) {
+            push();
+            noStroke();
+            fill(VERTEX_MARKER_COLOR);
+            rect(x - half, y - half, size, size);
+            pop();
+        }
+    }
+
+    function getVertexJitterOffset(seed = 0, index = 0, axis = 'x') {
+        const axisOffset = axis === 'y' ? 1000 : 0;
+        const noiseInput = frameCount * VERTEX_JITTER_SPEED + seed + index * VERTEX_JITTER_NOISE_STEP + axisOffset;
+        return map(noise(noiseInput), 0, 1, -VERTEX_JITTER_RANGE, VERTEX_JITTER_RANGE);
+    }
+
+    function getJitteredVertex(vertex, seed, index) {
+        return {
+            x: vertex.x + getVertexJitterOffset(seed, index, 'x'),
+            y: vertex.y + getVertexJitterOffset(seed, index, 'y')
+        };
+    }
+
+    function withJitteredVertices(vertices, seed = 0, callback) {
+        if (!Array.isArray(vertices) || !vertices.length) return;
+        vertices.forEach((vertex, index) => {
+            const { x, y } = getJitteredVertex(vertex, seed, index);
+            callback(x, y, index);
+        });
+    }
+
+    function getJitteredVertexList(vertices, seed = 0) {
+        const jittered = [];
+        withJitteredVertices(vertices, seed, (x, y) => {
+            jittered.push({ x, y });
+        });
+        return jittered;
+    }
+
+    function advanceGridRow(config) {
+        if (gridLayoutState.totalRowsInitialized < config.maxRows) {
+            gridLayoutState.currentRowSlot = gridLayoutState.totalRowsInitialized;
+            gridLayoutState.totalRowsInitialized += 1;
+            return;
+        }
+        const rowToReuse = gridLayoutState.nextRowToClear % config.maxRows;
+        clearRow(rowToReuse);
+        gridLayoutState.currentRowSlot = rowToReuse;
+        gridLayoutState.nextRowToClear = (gridLayoutState.nextRowToClear + 1) % config.maxRows;
+    }
+
+    function ensureGridConfig() {
+        const config = getGridConfig();
+        const prev = gridLayoutState.config;
+        if (
+            !prev ||
+            prev.startX !== config.startX ||
+            prev.startY !== config.startY ||
+            prev.maxColumns !== config.maxColumns ||
+            prev.maxRows !== config.maxRows ||
+            prev.columnSpacing !== config.columnSpacing ||
+            prev.rowSpacing !== config.rowSpacing ||
+            prev.gridLeft !== config.gridLeft ||
+            prev.gridTop !== config.gridTop ||
+            prev.cellSize !== config.cellSize ||
+            prev.cellInnerSize !== config.cellInnerSize
+        ) {
+            if (prev && prev.maxRows > config.maxRows) {
+                for (let row = config.maxRows; row < prev.maxRows; row++) {
+                    clearRow(row);
+                }
+            }
+            gridLayoutState.config = config;
+            const safeMaxColumns = Math.max(1, config.maxColumns);
+            const safeMaxRows = Math.max(1, config.maxRows);
+            gridLayoutState.currentColumn = Math.min(gridLayoutState.currentColumn, Math.max(0, safeMaxColumns - 1));
+            gridLayoutState.currentRowSlot = Math.min(gridLayoutState.currentRowSlot, Math.max(0, safeMaxRows - 1));
+            gridLayoutState.totalRowsInitialized = Math.min(Math.max(gridLayoutState.totalRowsInitialized, 0), safeMaxRows);
+            gridLayoutState.nextRowToClear = gridLayoutState.nextRowToClear % safeMaxRows;
+            if (gridLayoutState.totalRowsInitialized === 0 && safeMaxRows > 0) {
+                gridLayoutState.totalRowsInitialized = 1;
+                gridLayoutState.currentRowSlot = 0;
+            }
+        }
+        return gridLayoutState.config;
+    }
+
+    function getGridConfig() {
+        const { w, h } = getCanvasBounds();
+        const gridStartX = Math.min(w, Math.max(0, h / 4));
+        const maxRows = Math.max(1, Math.floor(h / 50));
+        const cellSize = h / maxRows;
+        const columnSpacing = cellSize;
+        const rowSpacing = cellSize;
+        const availableWidth = Math.max(0, w - gridStartX - GRID_RIGHT_MARGIN);
+        const maxColumns = Math.max(1, Math.floor(availableWidth / columnSpacing));
+        const totalGridWidth = columnSpacing * maxColumns;
+        const maxLeft = Math.max(0, w - totalGridWidth);
+        const gridLeft = Math.min(gridStartX, maxLeft);
+        const gridTop = 0;
+        const startX = gridLeft + columnSpacing / 2;
+        const startY = gridTop + rowSpacing / 2;
+        const cellInnerSize = Math.max(0, cellSize - LOG_SQUARE_INNER_MARGIN * 2);
+        return {
+            startX,
+            startY,
+            columnSpacing,
+            rowSpacing,
+            maxColumns,
+            maxRows,
+            gridLeft,
+            gridTop,
+            cellSize,
+            cellInnerSize
+        };
+    }
+
+    function clearRow(rowSlot) {
+        if (!Number.isFinite(rowSlot)) return;
+        for (const collection of SHAPE_COLLECTIONS) {
+            for (let i = collection.length - 1; i >= 0; i--) {
+                const item = collection[i];
+                if (item && item._gridRow === rowSlot) {
+                    collection.splice(i, 1);
+                }
+            }
+        }
+    }
+
+    function getPolygonBoundSize(vertices) {
+        if (!Array.isArray(vertices) || !vertices.length) return 0;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (const vertex of vertices) {
+            if (!vertex) continue;
+            const vx = Number(vertex.x) || 0;
+            const vy = Number(vertex.y) || 0;
+            if (vx < minX) minX = vx;
+            if (vx > maxX) maxX = vx;
+            if (vy < minY) minY = vy;
+            if (vy > maxY) maxY = vy;
+        }
+        const width = maxX - minX;
+        const height = maxY - minY;
+        return Math.max(width, height);
+    }
+
+    function getCellScaleLimiter(config, baseSize) {
+        if (!config || !Number.isFinite(config.cellInnerSize) || config.cellInnerSize <= 0) {
+            return 1;
+        }
+        if (!Number.isFinite(baseSize) || baseSize <= 0) {
+            return 1;
+        }
+        return Math.min(1, config.cellInnerSize / baseSize);
+    }
+
+    function lerpValue(start, end, t) {
+        return start + (end - start) * t;
+    }
+
+    function easeInOut(t) {
+        const clamped = Math.min(Math.max(t, 0), 1);
+        return 0.5 - 0.5 * Math.cos(Math.PI * clamped);
+    }
+
+    function getLifecycleScale(life, maxLife = LIFE_OF_SHAPES) {
+        const safeMax = Math.max(1, maxLife || LIFE_OF_SHAPES);
+        const clampedLife = Math.max(0, Math.min(life, safeMax));
+        const progress = 1 - clampedLife / safeMax;
+        const appearGrowDur = Math.max(0, SCALE_TIMINGS.appearGrow ?? 0);
+        const appearSettleDur = Math.max(0, SCALE_TIMINGS.appearSettle ?? 0);
+        const disappearGrowDur = Math.max(0, SCALE_TIMINGS.disappearGrow ?? 0);
+        const disappearShrinkDur = Math.max(0, SCALE_TIMINGS.disappearShrink ?? 0);
+        const appearGrowEnd = Math.min(1, appearGrowDur);
+        const appearSettleEnd = Math.min(1, appearGrowEnd + appearSettleDur);
+        const shrinkStart = Math.max(appearSettleEnd, 1 - disappearShrinkDur);
+        const disappearGrowStart = Math.max(appearSettleEnd, shrinkStart - disappearGrowDur);
+        const clamp01 = v => Math.max(0, Math.min(1, v));
+        const easedLerp = (from, to, start, end) => {
+            if (end <= start) return to;
+            const localT = clamp01((progress - start) / (end - start));
+            return lerpValue(from, to, easeInOut(localT));
+        };
+
+        if (progress <= 0) return 0;
+        if (progress >= 1) return 0;
+
+        if (appearGrowEnd > 0 && progress < appearGrowEnd) {
+            return easedLerp(0, 1.1, 0, appearGrowEnd);
+        }
+        if (appearSettleEnd > appearGrowEnd && progress < appearSettleEnd) {
+            return easedLerp(1.1, 1, appearGrowEnd, appearSettleEnd);
+        }
+        if (progress < disappearGrowStart) {
+            return 1;
+        }
+        if (shrinkStart > disappearGrowStart && progress < shrinkStart) {
+            return easedLerp(1, 1.1, disappearGrowStart, shrinkStart);
+        }
+        if (shrinkStart < 1) {
+            return easedLerp(1.1, 0, shrinkStart, 1);
+        }
+        return 0;
+    }
+
+    let baseFont = null;
+    let precipFont = null;
+    let currentMain = 'loading…';
+    let currentCloudCover = null;
+    let currentTempC = null;
+    let currentPressure = null;
+    let currentHumidity = null;
+    let currentWindKnots = null;
+    let currentWindDirectionDeg = null;
+    let currentPrecipType = null;
+    let currentPrecipIntensity = 'light';
+    // let currentPrecipType = null;
+
+    let isCloudPatternCyclerActive = false;
+    let cloudPatternCyclerIndex = 0;
+    let cloudPatternCyclerPreviousValue = null;
+    let cloudPatternCyclerHasPrevious = false;
+    let isTempPatternCyclerActive = false;
+    let tempPatternCyclerIndex = 0;
+    let tempPatternCyclerPreviousValue = null;
+    let tempPatternCyclerHasPrevious = false;
+    let isPressurePatternCyclerActive = false;
+    let pressurePatternCyclerIndex = 0;
+    let pressurePatternCyclerPreviousValue = null;
+    let pressurePatternCyclerHasPrevious = false;
+    let isWindPatternCyclerActive = false;
+    let windPatternCyclerIndex = 0;
+    let windPatternCyclerPreviousValue = null;
+    let windPatternCyclerHasPrevious = false;
+    let isRainTestModeActive = false;
+    let rainTestModeIndex = 0;
+
+    // riso layers
+    let blue, red, yellow;
+    let orange, green, purple, pink;
+    let lightpink, mist, indigo;
+
+    // --- Cloud/Temp/Pressure/Wind presets (for keyboard cycle) ----------------
+    const CLOUD_COVERAGE_PATTERN_PRESETS = [
+        { label: 'Sky obscured', percent: null },
+        { label: 'No clouds', percent: 0 },
+        { label: '1-10% cover', percent: 5 },
+        { label: '11-30% cover', percent: 20 },
+        { label: '31-60% cover', percent: 45 },
+        { label: '61-94% cover', percent: 80 },
+        { label: '95-100% cover', percent: 100 }
+    ];
+    const TEMPERATURE_PATTERN_PRESETS = [
+        { label: 'No temp data', tempC: null },
+        { label: '≈ -5°C base', tempC: -5 },
+        { label: '≈ 0°C base', tempC: 0 },
+        { label: '≈ 5°C base', tempC: 5 },
+        { label: '≈ 10°C base', tempC: 10 },
+        { label: '≈ 15°C base', tempC: 15 },
+        { label: '≈ 20°C base', tempC: 20 },
+        { label: '≈ 25°C base', tempC: 25 }
+    ];
+    const PRESSURE_PATTERN_PRESETS = [
+        { label: 'No pressure data', pressure: null },
+        { label: '≤ 995 hPa', pressure: 990 },
+        { label: '996-1010 hPa', pressure: 1005 },
+        { label: '1011-1020 hPa', pressure: 1015 },
+        { label: '1021-1030 hPa', pressure: 1025 },
+        { label: '≥ 1031 hPa', pressure: 1035 }
+    ];
+    const WIND_PATTERN_PRESETS = [
+        { label: 'No wind data', windKnots: null },
+        { label: 'Calm (0-3 kt)', windKnots: 2 },
+        { label: 'Breeze (4-10 kt)', windKnots: 8 },
+        { label: 'Gusty (11-18 kt)', windKnots: 15 },
+        { label: 'Strong (19-30 kt)', windKnots: 25 },
+        { label: 'Stormy (>30 kt)', windKnots: 40 }
+    ];
+    const RAIN_TEST_MODES = [
+        { label: 'Off', type: null },
+        { label: 'Drizzle', type: 'drizzle' },
+        { label: 'Rain', type: 'rain' },
+        { label: 'Thunderstorm', type: 'thunderstorm' },
+        { label: 'Snow', type: 'snow' }
+    ];
+
+    // These mapping helpers are now purely conceptual/visual (no audio).
+    function getCloudCoverageSoundPattern(cloudPercent) {
+        if (typeof cloudPercent !== 'number') {
+            return '<noise>';
+        }
+        if (cloudPercent === 0) {
+            return '<glitch>';
+        }
+        if (cloudPercent > 0 && cloudPercent <= 10) {
+            return '<808bd>';
+        }
+        if (cloudPercent <= 30) {
+            return '<noise , 808bd>';
+        }
+        if (cloudPercent <= 60) {
+            return '<noise jazz 808bd>';
+        }
+        if (cloudPercent <= 94) {
+            return 'noise glitch jazz <808bd jazz 808bd> ';
+        }
+        return '<noise, brown, glitch, <jazz 808bd>>';
+    }
+
+    function playCloudCoveragePattern(cloudPercent) {
+        const pattern = getCloudCoverageSoundPattern(cloudPercent);
+        console.log('[clouds] visual pattern mapping', cloudPercent, '% →', pattern);
+        // no audio; just logging / could drive visuals if desired
+    }
+
+    function getPressureDensitySkeleton(pressure) {
+        if (typeof pressure !== 'number') {
+            return '0 ~ 1 ~ 2 ~ 3 ~';
+        }
+        if (pressure <= 995) {
+            return '0 1 2 3 0 1 2 3';
+        }
+        if (pressure <= 1010) {
+            return '0 1 2 3 0 ~ 2 ~';
+        }
+        if (pressure <= 1020) {
+            return '0 ~ 1 ~ 2 ~ 3 ~';
+        }
+        if (pressure <= 1030) {
+            return '0 ~ ~ 1 ~ ~ 2 ~';
+        }
+        return '0 ~ ~ ~ 1 ~ ~ ~';
+    }
+
+    function getWindSpeedFactor(windKnots) {
+        if (typeof windKnots !== 'number') return 1;
+        if (windKnots <= 3) return 1;
+        if (windKnots <= 10) return 2;
+        if (windKnots <= 18) return 3;
+        if (windKnots <= 30) return 4;
+        return 6;
+    }
+
+    function buildDegreePatternFromSkeleton(degreesStr, skeleton) {
+        const degs = (degreesStr || '').trim().split(/\s+/).filter(Boolean);
+        if (!degs.length) return '0 ~ 1 ~ 2 ~';
+        const tokens = (skeleton || '').trim().split(/\s+/).filter(Boolean);
+        const out = tokens.map(tok => {
+            if (tok === '~') return '~';
+            if (/^[0-3]$/.test(tok)) {
+                const idx = parseInt(tok, 10);
+                const mapped = degs[idx % degs.length];
+                return (mapped ?? degs[0] ?? '0');
+            }
+            return tok;
+        });
+        return out.join(' ');
+    }
+
+    function getTemperatureDegrees(tempC) {
+        if (typeof tempC !== 'number') {
+            return '0 1 2 3';
+        }
+        const base = ((Math.floor((tempC + 40) / 5)) % 7 + 7) % 7;
+        const d0 = base;
+        const d1 = base + 1;
+        const d2 = base + 2;
+        const d3 = base + 3;
+        return `${d0} ${d1} ${d2} ${d3}`;
+    }
+
+    function playTemperaturePattern(tempC, pressure, windKnots) {
+        const degreesStr = getTemperatureDegrees(tempC);
+        const skeleton = getPressureDensitySkeleton(pressure);
+        const patternDegrees = buildDegreePatternFromSkeleton(degreesStr, skeleton);
+        const speedFactor = getWindSpeedFactor(windKnots);
+        console.log(
+            '[temp-pattern] visual mapping →',
+            { tempC, degreesStr, pressure, skeleton, windKnots, speedFactor, patternDegrees }
+        );
+        // no audio; this is just debug / mapping info
+    }
+
+    function formatCloudPercent(percent) {
+        if (typeof percent !== 'number') {
+            return 'no data';
+        }
+        return `${percent}%`;
+    }
+
+    function findPresetIndexForPercent(percent) {
+        const targetPattern = getCloudCoverageSoundPattern(percent);
+        const matchIndex = CLOUD_COVERAGE_PATTERN_PRESETS.findIndex(preset => {
+            return getCloudCoverageSoundPattern(preset.percent) === targetPattern;
+        });
+        return matchIndex >= 0 ? matchIndex : 0;
+    }
+
+    function formatTemperature(tempC) {
+        if (typeof tempC !== 'number') {
+            return 'no data';
+        }
+        return `${tempC.toFixed(1)}°C`;
+    }
+
+    function findPresetIndexForTemp(tempC) {
+        if (typeof tempC !== 'number') return 0;
+        const targetDegrees = getTemperatureDegrees(tempC);
+        const index = TEMPERATURE_PATTERN_PRESETS.findIndex(preset => {
+            if (typeof preset.tempC !== 'number') return false;
+            return getTemperatureDegrees(preset.tempC) === targetDegrees;
+        });
+        return index >= 0 ? index : 1;
+    }
+
+    function formatPressure(pressure) {
+        if (typeof pressure !== 'number') {
+            return 'no data';
+        }
+        return `${Math.round(pressure)} hPa`;
+    }
+
+    function findPresetIndexForPressure(pressure) {
+        if (typeof pressure !== 'number') return 0;
+        const targetSkeleton = getPressureDensitySkeleton(pressure);
+        const index = PRESSURE_PATTERN_PRESETS.findIndex(preset => {
+            if (typeof preset.pressure !== 'number') return false;
+            return getPressureDensitySkeleton(preset.pressure) === targetSkeleton;
+        });
+        return index >= 0 ? index : 1;
+    }
+
+    function formatWindKnots(windKnots) {
+        if (typeof windKnots !== 'number') {
+            return 'no data';
+        }
+        return `${windKnots.toFixed(1)} kn`;
+    }
+
+    function findPresetIndexForWind(windKnots) {
+        if (typeof windKnots !== 'number') return 0;
+        const targetFactor = getWindSpeedFactor(windKnots);
+        const index = WIND_PATTERN_PRESETS.findIndex(preset => {
+            if (typeof preset.windKnots !== 'number') return false;
+            return getWindSpeedFactor(preset.windKnots) === targetFactor;
+        });
+        return index >= 0 ? index : 1;
+    }
+
+    function enableCloudPatternCycler() {
+        if (isCloudPatternCyclerActive) return;
+        disableOtherCyclers('cloud');
+        isCloudPatternCyclerActive = true;
+        cloudPatternCyclerPreviousValue = currentCloudCover;
+        cloudPatternCyclerHasPrevious = true;
+        cloudPatternCyclerIndex = findPresetIndexForPercent(currentCloudCover);
+        console.log(
+            `[cloud-cycle] Enabled. Use Left/Right to step through ${CLOUD_COVERAGE_PATTERN_PRESETS.length} presets. Press "c" again to exit.`
+        );
+        applyCloudPatternCyclerState();
+    }
+
+    function disableCloudPatternCycler(options = {}) {
+        const { silent = false } = options;
+        if (!isCloudPatternCyclerActive) return;
+        isCloudPatternCyclerActive = false;
+        if (cloudPatternCyclerHasPrevious) {
+            currentCloudCover = cloudPatternCyclerPreviousValue;
+        }
+        cloudPatternCyclerHasPrevious = false;
+        cloudPatternCyclerPreviousValue = null;
+        if (!silent) {
+            console.log('[cloud-cycle] Disabled. Restored cover to', formatCloudPercent(currentCloudCover));
+        }
+        playCloudCoveragePattern(currentCloudCover);
+    }
+
+    function applyCloudPatternCyclerState() {
+        if (!isCloudPatternCyclerActive) return;
+        const preset = CLOUD_COVERAGE_PATTERN_PRESETS[cloudPatternCyclerIndex];
+        currentCloudCover = preset.percent;
+        const pattern = getCloudCoverageSoundPattern(currentCloudCover);
+        console.log(
+            `[cloud-cycle] ${preset.label} (${formatCloudPercent(preset.percent)}) → ${pattern}`
+        );
+        playCloudCoveragePattern(currentCloudCover);
+    }
+
+    function stepCloudPatternCycler(direction) {
+        if (!isCloudPatternCyclerActive) return;
+        const total = CLOUD_COVERAGE_PATTERN_PRESETS.length;
+        cloudPatternCyclerIndex = (cloudPatternCyclerIndex + direction + total) % total;
+        applyCloudPatternCyclerState();
+    }
+
+    function enableTempPatternCycler() {
+        if (isTempPatternCyclerActive) return;
+        disableOtherCyclers('temp');
+        isTempPatternCyclerActive = true;
+        tempPatternCyclerPreviousValue = currentTempC;
+        tempPatternCyclerHasPrevious = true;
+        tempPatternCyclerIndex = findPresetIndexForTemp(currentTempC);
+        console.log(
+            `[temp-cycle] Enabled. Use Left/Right to step through ${TEMPERATURE_PATTERN_PRESETS.length} presets. Press "t" again to exit.`
+        );
+        applyTempPatternCyclerState();
+    }
+
+    function disableTempPatternCycler(options = {}) {
+        const { silent = false } = options;
+        if (!isTempPatternCyclerActive) return;
+        isTempPatternCyclerActive = false;
+        if (tempPatternCyclerHasPrevious) {
+            currentTempC = tempPatternCyclerPreviousValue;
+        }
+        tempPatternCyclerHasPrevious = false;
+        tempPatternCyclerPreviousValue = null;
+        if (!silent) {
+            console.log('[temp-cycle] Disabled. Restored temp to', formatTemperature(currentTempC));
+        }
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function applyTempPatternCyclerState() {
+        if (!isTempPatternCyclerActive) return;
+        const preset = TEMPERATURE_PATTERN_PRESETS[tempPatternCyclerIndex];
+        currentTempC = preset.tempC;
+        console.log(
+            `[temp-cycle] ${preset.label} (${formatTemperature(preset.tempC)})`
+        );
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function stepTempPatternCycler(direction) {
+        if (!isTempPatternCyclerActive) return;
+        const total = TEMPERATURE_PATTERN_PRESETS.length;
+        tempPatternCyclerIndex = (tempPatternCyclerIndex + direction + total) % total;
+        applyTempPatternCyclerState();
+    }
+
+    function enablePressurePatternCycler() {
+        if (isPressurePatternCyclerActive) return;
+        disableOtherCyclers('pressure');
+        isPressurePatternCyclerActive = true;
+        pressurePatternCyclerPreviousValue = currentPressure;
+        pressurePatternCyclerHasPrevious = true;
+        pressurePatternCyclerIndex = findPresetIndexForPressure(currentPressure);
+        console.log(
+            `[pressure-cycle] Enabled. Use Left/Right to step through ${PRESSURE_PATTERN_PRESETS.length} presets. Press "p" again to exit.`
+        );
+        applyPressurePatternCyclerState();
+    }
+
+    function disablePressurePatternCycler(options = {}) {
+        const { silent = false } = options;
+        if (!isPressurePatternCyclerActive) return;
+        isPressurePatternCyclerActive = false;
+        if (pressurePatternCyclerHasPrevious) {
+            currentPressure = pressurePatternCyclerPreviousValue;
+        }
+        pressurePatternCyclerHasPrevious = false;
+        pressurePatternCyclerPreviousValue = null;
+        if (!silent) {
+            console.log('[pressure-cycle] Disabled. Restored pressure to', formatPressure(currentPressure));
+        }
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function applyPressurePatternCyclerState() {
+        if (!isPressurePatternCyclerActive) return;
+        const preset = PRESSURE_PATTERN_PRESETS[pressurePatternCyclerIndex];
+        currentPressure = preset.pressure;
+        const skeleton = getPressureDensitySkeleton(currentPressure);
+        console.log(
+            `[pressure-cycle] ${preset.label} (${formatPressure(preset.pressure)}) → ${skeleton}`
+        );
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function stepPressurePatternCycler(direction) {
+        if (!isPressurePatternCyclerActive) return;
+        const total = PRESSURE_PATTERN_PRESETS.length;
+        pressurePatternCyclerIndex = (pressurePatternCyclerIndex + direction + total) % total;
+        applyPressurePatternCyclerState();
+    }
+
+    function enableWindPatternCycler() {
+        if (isWindPatternCyclerActive) return;
+        disableOtherCyclers('wind');
+        isWindPatternCyclerActive = true;
+        windPatternCyclerPreviousValue = currentWindKnots;
+        windPatternCyclerHasPrevious = true;
+        windPatternCyclerIndex = findPresetIndexForWind(currentWindKnots);
+        console.log(
+            `[wind-cycle] Enabled. Use Left/Right to step through ${WIND_PATTERN_PRESETS.length} presets. Press "w" again to exit.`
+        );
+        applyWindPatternCyclerState();
+    }
+
+    function disableWindPatternCycler(options = {}) {
+        const { silent = false } = options;
+        if (!isWindPatternCyclerActive) return;
+        isWindPatternCyclerActive = false;
+        if (windPatternCyclerHasPrevious) {
+            currentWindKnots = windPatternCyclerPreviousValue;
+        }
+        windPatternCyclerHasPrevious = false;
+        windPatternCyclerPreviousValue = null;
+        if (!silent) {
+            console.log('[wind-cycle] Disabled. Restored wind to', formatWindKnots(currentWindKnots));
+        }
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function applyWindPatternCyclerState() {
+        if (!isWindPatternCyclerActive) return;
+        const preset = WIND_PATTERN_PRESETS[windPatternCyclerIndex];
+        currentWindKnots = preset.windKnots;
+        const factor = getWindSpeedFactor(currentWindKnots);
+        console.log(
+            `[wind-cycle] ${preset.label} (${formatWindKnots(preset.windKnots)}) → speed x${factor}`
+        );
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function stepWindPatternCycler(direction) {
+        if (!isWindPatternCyclerActive) return;
+        const total = WIND_PATTERN_PRESETS.length;
+        windPatternCyclerIndex = (windPatternCyclerIndex + direction + total) % total;
+        applyWindPatternCyclerState();
+    }
+
+    function enableRainTestMode() {
+        if (isRainTestModeActive) return;
+        isRainTestModeActive = true;
+        rainTestModeIndex = 0;
+        console.log('Rain test mode:', RAIN_TEST_MODES[rainTestModeIndex].label);
+    }
+
+    function disableRainTestMode({ silent = false } = {}) {
+        if (!isRainTestModeActive) return;
+        isRainTestModeActive = false;
+        if (!silent) {
+            console.log('Rain test mode disabled');
+        }
+    }
+
+    function stepRainTestMode(direction) {
+        if (!isRainTestModeActive) return;
+        const total = RAIN_TEST_MODES.length;
+        rainTestModeIndex = (rainTestModeIndex + direction + total) % total;
+        console.log('Rain test mode:', RAIN_TEST_MODES[rainTestModeIndex].label);
+    }
+
+    function disableOtherCyclers(exceptType) {
+        if (exceptType !== 'cloud' && isCloudPatternCyclerActive) {
+            disableCloudPatternCycler({ silent: true });
+        }
+        if (exceptType !== 'temp' && isTempPatternCyclerActive) {
+            disableTempPatternCycler({ silent: true });
+        }
+        if (exceptType !== 'pressure' && isPressurePatternCyclerActive) {
+            disablePressurePatternCycler({ silent: true });
+        }
+        if (exceptType !== 'wind' && isWindPatternCyclerActive) {
+            disableWindPatternCycler({ silent: true });
+        }
+    }
+
+    function preload() {
+        try { baseFont = loadFont("fonts/ALTPicaro-Regular.otf"); } catch (e) { }
+        try { precipFont = loadFont("fonts/ALTNadrey-Regular.otf"); } catch (e) { }
+    }
+
+    function setup() {
+        pixelDensity(1);
+        createCanvas(windowWidth, windowHeight).parent('sketch-holder');
+
+        fetchWeather();
+
+        yellow = new Riso('FLUORESCENTYELLOW');
+        red = new Riso('FLUORESCENTGREEN');
+        blue = new Riso('SKYBLUE');
+        orange = new Riso('mist');
+        green = new Riso('GREEN');
+        purple = new Riso('MIST');
+        pink = new Riso('fluorescentpink');
+        lightpink = new Riso('BISQUE');
+        mist = new Riso('mist');
+        indigo = new Riso('SKYBLUE');
+    }
+
+    function draw() {
+        background(255);
+        clearRiso();
+        drawBlueCheckeredGrid();
+        //drawCloudCoverCheckerRect();
+        //randomSeed(2);
+
+        // orange.textFont(baseFont);
+        // orange.textSize(240);
+        // orange.fill(255);
+        // orange.stroke(0);
+        // orange.text('HELLO HOUGANG', 0, 200);
+        // orange.textSize(165);
+        // orange.text('TAKE OFF THE SWEATER', 0, height);
+        drawRainPolkaDots();
+        const gridConfig = ensureGridConfig();
+        const fallbackColumnWidth = Math.min(width, Math.max(0, height / 4));
+        const columnWidth = gridConfig
+            ? Math.min(fallbackColumnWidth, Math.max(0, gridConfig.gridLeft))
+            : fallbackColumnWidth;
+
+        const headerBlockHeight = height / 4;
+        const tempRectTop = headerBlockHeight;
+        const tempRectHeight = headerBlockHeight;
+        const pressureRectTop = headerBlockHeight * 2;
+        const pressureRectHeight = headerBlockHeight;
+        const windRectTop = height - headerBlockHeight;
+        const windRectHeight = headerBlockHeight;
+
+        const pieFraction = getCloudPieFraction();
+        const tempDotCount = getTemperatureDotCount();
+        const pressureNormalized = getPressureNormalized();
+        const pressureValue = (typeof currentPressure === 'number' && !Number.isNaN(currentPressure))
+            ? Math.round(currentPressure)
+            : null;
+
+        const shapeScaleLimits = {
+            clearNote: getCellScaleLimiter(gridConfig, CLEAR_NOTE_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteOne: getCellScaleLimiter(gridConfig, NOTE_ONE_CIRCLE_DIAMETER) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteTwo: getCellScaleLimiter(gridConfig, NOTE_TWO_BASE_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteThree: getCellScaleLimiter(gridConfig, NOTE_THREE_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteFour: getCellScaleLimiter(gridConfig, NOTE_FOUR_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteFive: getCellScaleLimiter(gridConfig, NOTE_FIVE_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteSix: getCellScaleLimiter(gridConfig, NOTE_SIX_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            note808: getCellScaleLimiter(gridConfig, NOTE_808_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER
+        };
+
+        // // CLOUD PANEL
+        // if (yellow) {
+        //     yellow.push();
+        //     yellow.noStroke();
+        //     yellow.fill(255);
+        //     yellow.rect(0, 0, columnWidth, headerBlockHeight);
+        //     yellow.pop();
+        // } else {
+        //     push();
+        //     noStroke();
+        //     fill('#f5e327');
+        //     rect(0, 0, columnWidth, headerBlockHeight);
+        //     pop();
+        // }
+
+        // if (pieFraction > 0) {
+        //     const pieStartAngle = -HALF_PI;
+        //     if (red) {
+        //         red.push();
+        //         red.noStroke();
+        //         red.fill(255);
+        //         red.translate(columnWidth / 2, headerBlockHeight / 2);
+        //         red.arc(0, 0, columnWidth, headerBlockHeight, pieStartAngle, pieStartAngle + TWO_PI * pieFraction, PIE);
+        //         red.pop();
+        //     } else {
+        //         push();
+        //         noStroke();
+        //         fill('#ff4b4b');
+        //         translate(columnWidth / 2, headerBlockHeight / 2);
+        //         arc(0, 0, columnWidth, headerBlockHeight, pieStartAngle, pieStartAngle + TWO_PI * pieFraction, PIE);
+        //         pop();
+        //     }
+        // }
+
+        // const cloudTextSize = Math.max(1, headerBlockHeight * CLOUD_TEXT_HEIGHT_FACTOR);
+        // const cloudWordWidth = measureTextWidth(CLOUD_LABEL_TEXT, cloudTextSize);
+        // const cloudScaleX = cloudWordWidth > 0 ? Math.min(1, columnWidth / cloudWordWidth) : 1;
+
+        // const drawCloudLabel = target => {
+        //     target.push();
+        //     target.noStroke();
+        //     target.fill(255);
+        //     target.textAlign(CENTER, CENTER);
+        //     target.textSize(cloudTextSize);
+        //     if (baseFont && typeof target.textFont === 'function') {
+        //         target.textFont(baseFont);
+        //     }
+        //     target.translate(columnWidth / 2, headerBlockHeight / 2);
+        //     target.scale(cloudScaleX, 1);
+        //     target.text(CLOUD_LABEL_TEXT, 0, 0);
+        //     target.pop();
+        // };
+
+        // if (blue) {
+        //     drawCloudLabel(lightpink);
+        // } else {
+        //     push();
+        //     noStroke();
+        //     fill('#2140de');
+        //     textAlign(CENTER, CENTER);
+        //     textSize(cloudTextSize);
+        //     if (baseFont) {
+        //         textFont(baseFont);
+        //     }
+        //     translate(columnWidth / 2, headerBlockHeight / 2);
+        //     scale(cloudScaleX, 1);
+        //     text(CLOUD_LABEL_TEXT, 0, 0);
+        //     pop();
+        // }
+
+        // // TEMPERATURE PANEL
+        // if (green) {
+        //     green.push();
+        //     green.noStroke();
+        //     green.fill(255);
+        //     green.rect(0, tempRectTop, columnWidth, tempRectHeight);
+        //     green.pop();
+        // } else {
+        //     push();
+        //     noStroke();
+        //     fill('#12b26a');
+        //     rect(0, tempRectTop, columnWidth, tempRectHeight);
+        //     pop();
+        // }
+
+        // if (tempDotCount > 0) {
+        //     const effectiveSpacing = Math.max(TEMP_DOT_DIAMETER, TEMP_DOT_SPACING);
+        //     const dotsPerRow = Math.max(1, Math.floor(columnWidth / effectiveSpacing));
+        //     const maxRows = Math.floor(tempRectHeight / effectiveSpacing);
+        //     const maxDots = dotsPerRow * Math.max(1, maxRows);
+        //     const dotsToDraw = Math.min(tempDotCount, maxDots);
+        //     const tempLabelSize = Math.max(
+        //         TEMP_LABEL_FONT_MIN,
+        //         effectiveSpacing * TEMP_LABEL_FONT_SCALE
+        //     );
+        //     for (let i = 0; i < dotsToDraw; i++) {
+        //         const row = Math.floor(i / dotsPerRow);
+        //         const col = i % dotsPerRow;
+        //         const label = String(i + 1);
+        //         const dotX = effectiveSpacing / 2 + col * effectiveSpacing;
+        //         const dotY = tempRectTop + effectiveSpacing / 2 + row * effectiveSpacing;
+        //         if (purple) {
+        //             purple.push();
+        //             purple.noStroke();
+        //             purple.fill(255);
+        //             purple.textAlign(CENTER, CENTER);
+        //             purple.textSize(tempLabelSize);
+        //             if (baseFont && typeof purple.textFont === 'function') {
+        //                 purple.textFont(baseFont);
+        //             }
+        //             purple.text(label, dotX, dotY);
+        //             purple.pop();
+        //         } else {
+        //             push();
+        //             noStroke();
+        //             fill('#7b2cbf');
+        //             textAlign(CENTER, CENTER);
+        //             textSize(tempLabelSize);
+        //             if (baseFont) {
+        //                 textFont(baseFont);
+        //             }
+        //             text(label, dotX, dotY);
+        //             pop();
+        //         }
+        //     }
+        // }
+
+        // // PRESSURE PANEL
+        // if (pink) {
+        //     pink.push();
+        //     pink.noStroke();
+        //     pink.fill(255);
+        //     pink.rect(0, pressureRectTop, columnWidth, pressureRectHeight);
+        //     pink.pop();
+        // } else {
+        //     push();
+        //     noStroke();
+        //     fill('#ff7cc8');
+        //     rect(0, pressureRectTop, columnWidth, pressureRectHeight);
+        //     pop();
+        // }
+
+        // const pressureTextSize = Math.max(1, pressureRectHeight * PRESSURE_TEXT_HEIGHT_FACTOR);
+        // const pressureWordWidth = measureTextWidth(PRESSURE_LABEL_TEXT, pressureTextSize);
+        // const baseScaleX = pressureWordWidth > 0 ? columnWidth / pressureWordWidth : 1;
+        // const pressureWidthFactor = lerpValue(
+        //     PRESSURE_MAX_WIDTH_FACTOR,
+        //     PRESSURE_MIN_WIDTH_FACTOR,
+        //     pressureNormalized
+        // );
+        // const pressureScaleX = baseScaleX * pressureWidthFactor;
+        // const pressureCenterY = pressureRectTop + pressureRectHeight / 2;
+
+        // const drawPressureLabel = target => {
+        //     target.push();
+        //     target.noStroke();
+        //     target.fill(255);
+        //     target.textAlign(RIGHT, CENTER);
+        //     target.textSize(pressureTextSize);
+        //     if (baseFont && typeof target.textFont === 'function') {
+        //         target.textFont(baseFont);
+        //     }
+        //     target.translate(columnWidth, pressureCenterY);
+        //     target.scale(pressureScaleX, 1);
+        //     target.text(PRESSURE_LABEL_TEXT, 0, 0);
+        //     target.pop();
+        // };
+
+        // if (red) {
+        //     drawPressureLabel(red);
+        // } else {
+        //     push();
+        //     noStroke();
+        //     fill('#ff4b4b');
+        //     textAlign(RIGHT, CENTER);
+        //     textSize(pressureTextSize);
+        //     if (baseFont) {
+        //         textFont(baseFont);
+        //     }
+        //     translate(columnWidth, pressureCenterY);
+        //     scale(pressureScaleX, 1);
+        //     text(PRESSURE_LABEL_TEXT, 0, 0);
+        //     pop();
+        // }
+
+        // if (pressureValue != null) {
+        //     const numberSize = pressureRectHeight * PRESSURE_NUMBER_SIZE_FACTOR;
+        //     const numberY = pressureRectTop + numberSize * 1.2;
+        //     const drawPressureNumber = target => {
+        //         target.push();
+        //         target.noStroke();
+        //         target.fill(255);
+        //         target.textAlign(CENTER, CENTER);
+        //         target.textSize(numberSize);
+        //         if (baseFont && typeof target.textFont === 'function') {
+        //             target.textFont(baseFont);
+        //         }
+        //         target.text(String(pressureValue), columnWidth / 2, numberY);
+        //         target.pop();
+        //     };
+        //     if (mist) {
+        //         drawPressureNumber(mist);
+        //     } else if (purple) {
+        //         drawPressureNumber(purple);
+        //     } else {
+        //         push();
+        //         noStroke();
+        //         fill('#333333');
+        //         textAlign(CENTER, CENTER);
+        //         textSize(numberSize);
+        //         if (baseFont) {
+        //             textFont(baseFont);
+        //         }
+        //         text(String(pressureValue), columnWidth / 2, numberY);
+        //         pop();
+        //     }
+        // }
+
+        // // WIND PANEL
+        // drawWindCompassPanel(0, windRectTop, columnWidth, windRectHeight);
+
+        // // GRID BG FOR SHAPES
+        // drawLogShapeGridBackground(gridConfig);
+
+        // drawLogShapeGridBackground(gridConfig);
+
+        // SHAPES (these arrays are currently not fed by music; you can
+        // call enqueue* helpers manually or from other events if you like)
+        if (clearNoteShapes.length) {
+            const clearScaleCap = shapeScaleLimits.clearNote || 1;
+            for (let i = clearNoteShapes.length - 1; i >= 0; i--) {
+                const shape = clearNoteShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * clearScaleCap;
+                if (yellow) {
+                    yellow.push();
+                    yellow.noFill();
+                    yellow.stroke(255);
+                    yellow.strokeWeight(CLEAR_NOTE_BORDER_WEIGHT * scaleFactor);
+                    yellow.translate(shape.x, shape.y);
+                    yellow.scale(scaleFactor);
+                    yellow.beginShape();
+                    withJitteredVertices(CLEAR_NOTE_VERTICES, SHAPE_JITTER_SEEDS.clearNote, (x, y) => yellow.vertex(x, y));
+                    yellow.endShape(CLOSE);
+                    yellow.pop();
+                } else {
+                    push();
+                    noFill();
+                    stroke('#f5e327');
+                    strokeWeight(CLEAR_NOTE_BORDER_WEIGHT * scaleFactor);
+                    translate(shape.x, shape.y);
+                    scale(scaleFactor);
+                    beginShape();
+                    withJitteredVertices(CLEAR_NOTE_VERTICES, SHAPE_JITTER_SEEDS.clearNote, (x, y) => vertex(x, y));
+                    endShape(CLOSE);
+                    pop();
+                }
+                if (red) {
+                    red.push();
+                    red.noStroke();
+                    red.fill(255);
+                    red.translate(shape.x, shape.y);
+                    red.scale(scaleFactor);
+                    red.beginShape();
+                    withJitteredVertices(CLEAR_NOTE_VERTICES, SHAPE_JITTER_SEEDS.clearNote, (x, y) => red.vertex(x, y));
+                    red.endShape(CLOSE);
+                    red.pop();
+                } else {
+                    push();
+                    noStroke();
+                    fill('#ff4b4b');
+                    translate(shape.x, shape.y);
+                    scale(scaleFactor);
+                    beginShape();
+                    withJitteredVertices(CLEAR_NOTE_VERTICES, SHAPE_JITTER_SEEDS.clearNote, (x, y) => vertex(x, y));
+                    endShape(CLOSE);
+                    pop();
+                }
+                drawVertexMarkers(CLEAR_NOTE_VERTICES, shape.x, shape.y, scaleFactor, SHAPE_JITTER_SEEDS.clearNote);
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    clearNoteShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteOneCircles.length) {
+            const noteOneScaleCap = shapeScaleLimits.noteOne || 1;
+            for (let i = noteOneCircles.length - 1; i >= 0; i--) {
+                const circle = noteOneCircles[i];
+                const scaleFactor = getLifecycleScale(circle.life, circle.maxLife) * noteOneScaleCap;
+                if (orange) {
+                    orange.noStroke();
+                    orange.fill(255);
+                    orange.push();
+                    orange.translate(circle.x, circle.y);
+                    orange.scale(scaleFactor);
+                    orange.ellipse(0, 0, NOTE_ONE_CIRCLE_DIAMETER, NOTE_ONE_CIRCLE_DIAMETER);
+                    orange.pop();
+                }
+                if (purple) {
+                    purple.noFill();
+                    purple.stroke(255);
+                    purple.strokeWeight(NOTE_ONE_BORDER_WEIGHT * scaleFactor);
+                    purple.push();
+                    purple.translate(circle.x, circle.y);
+                    purple.scale(scaleFactor);
+                    purple.ellipse(0, 0, NOTE_ONE_CIRCLE_DIAMETER, NOTE_ONE_CIRCLE_DIAMETER);
+                    purple.pop();
+                }
+                circle.life -= 1;
+                if (circle.life <= 0) {
+                    noteOneCircles.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteTwoDiamonds.length) {
+            const noteTwoScaleCap = shapeScaleLimits.noteTwo || 1;
+            for (let i = noteTwoDiamonds.length - 1; i >= 0; i--) {
+                const diamond = noteTwoDiamonds[i];
+                const scaleFactor = getLifecycleScale(diamond.life, diamond.maxLife) * noteTwoScaleCap;
+                if (green) {
+                    green.push();
+                    green.noStroke();
+                    green.fill(255);
+                    green.translate(diamond.x, diamond.y);
+                    green.rotate(PI / 4);
+                    green.scale(scaleFactor);
+                    green.rectMode(CENTER);
+                    green.rect(0, 0, NOTE_TWO_DIAMOND_WIDTH, NOTE_TWO_DIAMOND_HEIGHT, 0, NOTE_TWO_CORNER_RADIUS, 0, NOTE_TWO_CORNER_RADIUS);
+                    green.pop();
+                }
+                if (pink) {
+                    pink.push();
+                    pink.noFill();
+                    pink.stroke(255);
+                    pink.strokeWeight(NOTE_TWO_BORDER_WEIGHT * scaleFactor);
+                    pink.translate(diamond.x, diamond.y);
+                    pink.rotate(PI / 4);
+                    pink.scale(scaleFactor);
+                    pink.rectMode(CENTER);
+                    pink.rect(0, 0, NOTE_TWO_DIAMOND_WIDTH, NOTE_TWO_DIAMOND_HEIGHT, 0, NOTE_TWO_CORNER_RADIUS, 0, NOTE_TWO_CORNER_RADIUS);
+                    pink.pop();
+                }
+                drawVertexMarkers(
+                    NOTE_TWO_VERTICES,
+                    diamond.x,
+                    diamond.y,
+                    scaleFactor,
+                    SHAPE_JITTER_SEEDS.noteTwo
+                );
+                diamond.life -= 1;
+                if (diamond.life <= 0) {
+                    noteTwoDiamonds.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteThreeShapes.length) {
+            const noteThreeScaleCap = shapeScaleLimits.noteThree || 1;
+            for (let i = noteThreeShapes.length - 1; i >= 0; i--) {
+                const shape = noteThreeShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * noteThreeScaleCap;
+                if (pink) {
+                    pink.push();
+                    pink.noStroke();
+                    pink.fill(255);
+                    pink.translate(shape.x, shape.y);
+                    pink.scale(scaleFactor);
+                    pink.beginShape();
+                    withJitteredVertices(
+                        NOTE_THREE_VERTICES,
+                        SHAPE_JITTER_SEEDS.noteThree,
+                        (x, y) => pink.vertex(x, y)
+                    );
+                    pink.endShape(CLOSE);
+                    pink.pop();
+                }
+                if (yellow) {
+                    yellow.push();
+                    yellow.noFill();
+                    yellow.stroke(255);
+                    yellow.strokeWeight(NOTE_THREE_BORDER_WEIGHT * scaleFactor);
+                    yellow.translate(shape.x, shape.y);
+                    yellow.scale(scaleFactor);
+                    yellow.beginShape();
+                    withJitteredVertices(
+                        NOTE_THREE_VERTICES,
+                        SHAPE_JITTER_SEEDS.noteThree,
+                        (x, y) => yellow.vertex(x, y)
+                    );
+                    yellow.endShape(CLOSE);
+                    yellow.pop();
+                }
+                drawVertexMarkers(
+                    NOTE_THREE_VERTICES,
+                    shape.x,
+                    shape.y,
+                    scaleFactor,
+                    SHAPE_JITTER_SEEDS.noteThree
+                );
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteThreeShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteFourShapes.length) {
+            const noteFourScaleCap = shapeScaleLimits.noteFour || 1;
+            for (let i = noteFourShapes.length - 1; i >= 0; i--) {
+                const shape = noteFourShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * noteFourScaleCap;
+                if (blue) {
+                    blue.push();
+                    blue.noStroke();
+                    blue.fill('#11e8e5');
+                    blue.translate(shape.x, shape.y);
+                    blue.scale(scaleFactor);
+                    blue.beginShape();
+                    withJitteredVertices(
+                        NOTE_FOUR_VERTICES,
+                        SHAPE_JITTER_SEEDS.noteFour,
+                        (x, y) => blue.vertex(x, y)
+                    );
+                    blue.endShape(CLOSE);
+                    blue.pop();
+                }
+                if (green) {
+                    green.push();
+                    green.noFill();
+                    green.stroke(255);
+                    green.strokeWeight(NOTE_FOUR_BORDER_WEIGHT * scaleFactor);
+                    green.translate(shape.x, shape.y);
+                    green.scale(scaleFactor);
+                    green.beginShape();
+                    withJitteredVertices(
+                        NOTE_FOUR_VERTICES,
+                        SHAPE_JITTER_SEEDS.noteFour,
+                        (x, y) => green.vertex(x, y)
+                    );
+                    green.endShape(CLOSE);
+                    green.pop();
+                }
+                drawVertexMarkers(
+                    NOTE_FOUR_VERTICES,
+                    shape.x,
+                    shape.y,
+                    scaleFactor,
+                    SHAPE_JITTER_SEEDS.noteFour
+                );
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteFourShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteFiveShapes.length) {
+            const noteFiveScaleCap = shapeScaleLimits.noteFive || 1;
+            for (let i = noteFiveShapes.length - 1; i >= 0; i--) {
+                const shape = noteFiveShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * noteFiveScaleCap;
+                if (yellow) {
+                    yellow.push();
+                    yellow.noStroke();
+                    yellow.fill(255);
+                    yellow.translate(shape.x, shape.y);
+                    yellow.scale(scaleFactor);
+                    yellow.beginShape();
+                    withJitteredVertices(
+                        NOTE_FIVE_VERTICES,
+                        SHAPE_JITTER_SEEDS.noteFive,
+                        (x, y) => yellow.vertex(x, y)
+                    );
+                    yellow.endShape(CLOSE);
+                    yellow.pop();
+                }
+                if (pink) {
+                    pink.push();
+                    pink.noFill();
+                    pink.stroke(255);
+                    pink.strokeWeight(NOTE_FIVE_BORDER_WEIGHT * scaleFactor);
+                    pink.translate(shape.x, shape.y);
+                    pink.scale(scaleFactor);
+                    pink.beginShape();
+                    withJitteredVertices(
+                        NOTE_FIVE_VERTICES,
+                        SHAPE_JITTER_SEEDS.noteFive,
+                        (x, y) => pink.vertex(x, y)
+                    );
+                    pink.endShape(CLOSE);
+                    pink.pop();
+                }
+                drawVertexMarkers(
+                    NOTE_FIVE_VERTICES,
+                    shape.x,
+                    shape.y,
+                    scaleFactor,
+                    SHAPE_JITTER_SEEDS.noteFive
+                );
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteFiveShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteSixShapes.length) {
+            const noteSixScaleCap = shapeScaleLimits.noteSix || 1;
+            for (let i = noteSixShapes.length - 1; i >= 0; i--) {
+                const shape = noteSixShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * noteSixScaleCap;
+                if (purple) {
+                    purple.push();
+                    purple.noStroke();
+                    purple.fill(255);
+                    purple.translate(shape.x, shape.y);
+                    purple.scale(scaleFactor);
+                    purple.beginShape();
+                    withJitteredVertices(
+                        NOTE_SIX_VERTICES,
+                        SHAPE_JITTER_SEEDS.noteSix,
+                        (x, y) => purple.vertex(x, y)
+                    );
+                    purple.endShape(CLOSE);
+                    purple.pop();
+                }
+                if (pink) {
+                    pink.push();
+                    pink.noFill();
+                    pink.stroke(255);
+                    pink.strokeWeight(NOTE_SIX_BORDER_WEIGHT * scaleFactor);
+                    pink.translate(shape.x, shape.y);
+                    pink.scale(scaleFactor);
+                    pink.beginShape();
+                    withJitteredVertices(
+                        NOTE_SIX_VERTICES,
+                        SHAPE_JITTER_SEEDS.noteSix,
+                        (x, y) => pink.vertex(x, y)
+                    );
+                    pink.endShape(CLOSE);
+                    pink.pop();
+                }
+                drawVertexMarkers(
+                    NOTE_SIX_VERTICES,
+                    shape.x,
+                    shape.y,
+                    scaleFactor,
+                    SHAPE_JITTER_SEEDS.noteSix
+                );
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteSixShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (note808Shapes.length) {
+            const note808ScaleCap = shapeScaleLimits.note808 || 1;
+            for (let i = note808Shapes.length - 1; i >= 0; i--) {
+                const shape = note808Shapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * note808ScaleCap;
+                if (green) {
+                    green.push();
+                    green.noStroke();
+                    green.fill(255);
+                    green.translate(shape.x, shape.y);
+                    green.scale(scaleFactor);
+                    green.beginShape();
+                    withJitteredVertices(
+                        NOTE_808_VERTICES,
+                        SHAPE_JITTER_SEEDS.note808,
+                        (x, y) => green.vertex(x, y)
+                    );
+                    green.endShape(CLOSE);
+                    green.pop();
+                } else {
+                    push();
+                    noStroke();
+                    fill('#12b26a');
+                    translate(shape.x, shape.y);
+                    scale(scaleFactor);
+                    beginShape();
+                    withJitteredVertices(
+                        NOTE_808_VERTICES,
+                        SHAPE_JITTER_SEEDS.note808,
+                        (x, y) => vertex(x, y)
+                    );
+                    endShape(CLOSE);
+                    pop();
+                }
+                if (blue) {
+                    blue.push();
+                    blue.noFill();
+                    blue.stroke(255);
+                    blue.strokeWeight(NOTE_808_BORDER_WEIGHT * scaleFactor);
+                    blue.translate(shape.x, shape.y);
+                    blue.scale(scaleFactor);
+                    blue.beginShape();
+                    withJitteredVertices(
+                        NOTE_808_VERTICES,
+                        SHAPE_JITTER_SEEDS.note808,
+                        (x, y) => blue.vertex(x, y)
+                    );
+                    blue.endShape(CLOSE);
+                    blue.pop();
+                } else {
+                    push();
+                    noFill();
+                    stroke('#2140de');
+                    strokeWeight(NOTE_808_BORDER_WEIGHT * scaleFactor);
+                    translate(shape.x, shape.y);
+                    scale(scaleFactor);
+                    beginShape();
+                    withJitteredVertices(
+                        NOTE_808_VERTICES,
+                        SHAPE_JITTER_SEEDS.note808,
+                        (x, y) => vertex(x, y)
+                    );
+                    endShape(CLOSE);
+                    pop();
+                }
+                drawVertexMarkers(
+                    NOTE_808_VERTICES,
+                    shape.x,
+                    shape.y,
+                    scaleFactor,
+                    SHAPE_JITTER_SEEDS.note808
+                );
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    note808Shapes.splice(i, 1);
+                }
+            }
+        }
+
+
+        drawHumidityPolygon();
+        drawTemperaturePolygon();
+        //drawWhooshText();
+
+        // if (mist && pink) {
+        //     mist.cutout(pink);
+        // }
+        drawDateText();
+
+        blue.cutout(pink);
+        // blue.cutout(green);
+        //pink.cutout(orange);
+        //yellow.cutout(orange);
+        //yellow.cutout(green);
+        orange.cutout(yellow)
+        pink.cutout(green);
+        //yellow.cutout(pink);
+        // yellow.cutout(green);
+        //green.cutout(pink);
+        green.cutout(blue);
+        // green.cutout(yellow);
+        //purple.cutout(yellow);
+        yellow.cutout(purple);
+
+        drawRiso();
+        drawTemperatureVertexLabels();
+        drawManualTemperatureHUD();
+        drawManualTemperatureMarkers();
+    }
+
+    function drawHumidityPolygon() {
+        const vertexCount = getHumidityPolygonVertexCount();
+        if (vertexCount < 3) return;
+
+        const safetyMargin = Math.max(10, SHAPE_PLACEMENT_MARGIN * 0.2);
+        const { w, h } = getCanvasBounds();
+        const polygonMinX = 0;
+        const polygonMaxX = Math.max(0, (3 * w / 4) - w / 6);
+        const polygonMinY = 0;
+        const polygonMaxY = h - 20;
+        const horizontalSpan = Math.max(10, (polygonMaxX - polygonMinX) - safetyMargin * 2);
+        const verticalSpan = Math.max(10, (polygonMaxY - polygonMinY) - safetyMargin * 2);
+        const centerX = polygonMinX + safetyMargin + horizontalSpan / 2;
+        const centerY = polygonMinY + safetyMargin + verticalSpan / 2;
+        const horizontalLimit = Math.max(20, horizontalSpan / 2);
+        const verticalLimit = Math.max(20, verticalSpan / 2);
+        const radiusLimit = Math.max(20, Math.min(horizontalLimit, verticalLimit));
+        const radiusBase = Math.min(
+            radiusLimit,
+            Math.max(20, Math.min(horizontalSpan, verticalSpan) * HUMIDITY_POLYGON_RADIUS_FACTOR)
+        );
+        const cacheKey = getHumidityPolygonCacheKey(vertexCount, radiusBase, radiusLimit);
+        const vertices = generateHumidityPolygonVertices(
+            vertexCount,
+            centerX,
+            centerY,
+            radiusBase,
+            radiusLimit,
+            cacheKey
+        );
+        if (!vertices.length) return;
+        const rotatedVertices = vertices.map(({ x, y }) => ({
+            x: centerX * 2 - x,
+            y: centerY * 2 - y
+        }));
+        const humidityVertices = getJitteredVertexList(rotatedVertices, SHAPE_JITTER_SEEDS.humidity);
+        if (!humidityVertices.length) return;
+
+        if (purple) {
+            purple.push();
+            purple.noStroke();
+            purple.fill(255);
+            purple.beginShape();
+            humidityVertices.forEach(({ x, y }) => purple.vertex(x, y));
+            purple.endShape(CLOSE);
+            purple.pop();
+        } else {
+            push();
+            noStroke();
+            fill('#f5e327');
+            beginShape();
+            humidityVertices.forEach(({ x, y }) => vertex(x, y));
+            endShape(CLOSE);
+            pop();
+        }
+
+        const borderWeight = HUMIDITY_POLYGON_BORDER_WEIGHT;
+        if (blue) {
+            blue.push();
+            blue.noFill();
+            blue.stroke(255);
+            blue.strokeWeight(borderWeight);
+            blue.strokeJoin(ROUND);
+            blue.strokeCap(ROUND);
+            blue.beginShape();
+            humidityVertices.forEach(({ x, y }) => blue.vertex(x, y));
+            blue.endShape(CLOSE);
+            blue.pop();
+        } else {
+            push();
+            noFill();
+            stroke('#2140de');
+            strokeWeight(borderWeight);
+            strokeJoin(ROUND);
+            strokeCap(ROUND);
+            beginShape();
+            humidityVertices.forEach(({ x, y }) => vertex(x, y));
+            endShape(CLOSE);
+            pop();
+        }
+
+        const vertexEllipseRadius = 15;
+        const highlightEllipseRadius = 24;
+        const vertexEllipseDiameter = vertexEllipseRadius * 2;
+        const highlightEllipseDiameter = highlightEllipseRadius * 2;
+        const humidityLabel = typeof currentHumidity === 'number'
+            ? `${Math.round(currentHumidity)}%`
+            : '--';
+        humidityVertices.forEach(({ x, y }, index) => {
+            const isLastVertex = index === humidityVertices.length - 1;
+            const diameter = isLastVertex ? highlightEllipseDiameter : vertexEllipseDiameter;
+            if (green) {
+                green.push();
+                green.noStroke();
+                green.fill(255);
+                green.ellipse(x, y, diameter, diameter);
+                green.pop();
+            } else {
+                push();
+                noStroke();
+                fill('#12b26a');
+                ellipse(x, y, diameter, diameter);
+                pop();
+            }
+        });
+
+        const lastVertex = humidityVertices[humidityVertices.length - 1];
+        if (lastVertex) {
+            push();
+            noStroke();
+            fill(255);
+            textSize(16);
+            textAlign(CENTER, BOTTOM);
+            text(humidityLabel, lastVertex.x, lastVertex.y - highlightEllipseRadius - 8);
+            pop();
+        }
+    }
+
+    function drawTemperaturePolygon() {
+        const vertexCount = getTemperaturePolygonVertexCount();
+        latestTemperaturePolygonVertices = [];
+        latestTemperatureVertexLabelLimit = 0;
+        updateManualTemperatureTarget(vertexCount);
+        if (vertexCount < 3) return;
+
+        const safetyMargin = Math.max(10, SHAPE_PLACEMENT_MARGIN * 0.2);
+        const { w, h } = getCanvasBounds();
+        const polygonMinX = (w / 4) + (w / 6);
+        const polygonMaxX = w;
+        const polygonMinY = 0;
+        const polygonMaxY = h;
+        const horizontalSpan = Math.max(10, (polygonMaxX - polygonMinX) - safetyMargin * 2);
+        const verticalSpan = Math.max(10, (polygonMaxY - polygonMinY) - safetyMargin * 2);
+        const centerX = polygonMinX + safetyMargin + horizontalSpan / 2;
+        const centerY = polygonMinY + safetyMargin + verticalSpan / 2;
+        const horizontalLimit = Math.max(20, horizontalSpan / 2);
+        const verticalLimit = Math.max(20, verticalSpan / 2);
+        const radiusLimit = Math.max(20, Math.min(horizontalLimit, verticalLimit));
+        const radiusBase = Math.min(
+            radiusLimit,
+            Math.max(20, Math.min(horizontalSpan, verticalSpan) * TEMP_POLYGON_RADIUS_FACTOR)
+        );
+
+        let temperatureVertices = [];
+        const useManualVertices = manualTempPlacementActive && manualTemperatureVertices.length === vertexCount;
+        if (useManualVertices) {
+            temperatureVertices = getJitteredVertexList(
+                manualTemperatureVertices,
+                SHAPE_JITTER_SEEDS.temperature
+            );
+        } else {
+            const cacheKey = getTemperaturePolygonCacheKey(vertexCount, radiusBase, radiusLimit);
+            const vertices = generateTemperaturePolygonVertices(
+                vertexCount,
+                centerX,
+                centerY,
+                radiusBase,
+                radiusLimit,
+                cacheKey
+            );
+            temperatureVertices = getJitteredVertexList(
+                vertices,
+                SHAPE_JITTER_SEEDS.temperature
+            );
+        }
+        if (!temperatureVertices.length) return;
+        latestTemperaturePolygonVertices = temperatureVertices;
+        latestTemperatureVertexLabelLimit = getTemperatureVertexLabelLimit();
+
+        if (orange) {
+            orange.push();
+            orange.noStroke();
+            orange.fill(255);
+            orange.beginShape();
+            temperatureVertices.forEach(({ x, y }) => orange.vertex(x, y));
+            orange.endShape(CLOSE);
+            orange.pop();
+        } else {
+            push();
+            noStroke();
+            // fill('#ff4b4b');
+            beginShape();
+            temperatureVertices.forEach(({ x, y }) => vertex(x, y));
+            endShape(CLOSE);
+            pop();
+        }
+
+        if (red) {
+            red.push();
+            red.noFill();
+            red.stroke(255);
+            red.strokeWeight(TEMP_POLYGON_BORDER_WEIGHT);
+            red.beginShape();
+            temperatureVertices.forEach(({ x, y }) => red.vertex(x, y));
+            red.endShape(CLOSE);
+            red.pop();
+        } else {
+            push();
+            noFill();
+            stroke('#f5e327');
+            strokeWeight(TEMP_POLYGON_BORDER_WEIGHT);
+            beginShape();
+            temperatureVertices.forEach(({ x, y }) => vertex(x, y));
+            endShape(CLOSE);
+            pop();
+        }
+
+        const squareSize = TEMP_POLYGON_VERTEX_MARKER_SIZE;
+        const halfSquare = squareSize / 2;
+        temperatureVertices.forEach(({ x, y }) => {
+            if (indigo) {
+                indigo.push();
+                indigo.noStroke();
+                indigo.fill(255);
+                indigo.rect(x - halfSquare, y - halfSquare, squareSize, squareSize);
+                indigo.pop();
+            } else {
+                push();
+                noStroke();
+                fill(VERTEX_MARKER_COLOR);
+                rect(x - halfSquare, y - halfSquare, squareSize, squareSize);
+                pop();
+            }
+        });
+    }
+
+    function drawTemperatureVertexLabels() {
+        if (
+            !latestTemperaturePolygonVertices.length ||
+            latestTemperatureVertexLabelLimit <= 0
+        ) {
+            return;
+        }
+        const labelCap = Math.min(
+            latestTemperatureVertexLabelLimit,
+            latestTemperaturePolygonVertices.length
+        );
+        const size = Math.max(12, TEMP_POLYGON_VERTEX_MARKER_SIZE * 0.6);
+        push();
+        textAlign(CENTER, CENTER);
+        textSize(size);
+        fill(255);
+        noStroke();
+        if (baseFont) {
+            textFont(baseFont);
+        }
+        for (let i = 0; i < labelCap; i++) {
+            const { x, y } = latestTemperaturePolygonVertices[i];
+            text(i + 1, x, y + 1);
+        }
+        pop();
+    }
+
+    function drawManualTemperatureHUD() {
+        if (!manualTempPlacementActive) return;
+        const placed = manualTemperatureVertices.length;
+        const total = manualTempTargetCount;
+        const remaining = Math.max(0, total - placed);
+        const message = (remaining <= 0)
+            ? 'Manual temperature polygon ready.'
+            : `Click to place ${remaining}/${total} temperature points`;
+        const hudHeight = 36;
+        const hudPadding = 12;
+        push();
+        textSize(16);
+        if (baseFont) {
+            textFont(baseFont);
+        }
+        const messageWidth = Math.max(0, textWidth(message));
+        fill(0, 180);
+        noStroke();
+        //rect(20, height - hudHeight - 20, messageWidth + hudPadding * 2, hudHeight, 8);
+        fill(255);
+        textAlign(LEFT, CENTER);
+        //text(message, 20 + hudPadding, height - hudHeight / 2 - 20);
+        pop();
+    }
+
+    function drawManualTemperatureMarkers() {
+        if (!manualTemperatureVertices.length || manualTemperatureVertices.length >= manualTempTargetCount) return;
+        const markerSize = TEMP_POLYGON_VERTEX_MARKER_SIZE;
+        const halfMarker = markerSize / 2;
+        const labelSize = Math.max(12, TEMP_POLYGON_VERTEX_MARKER_SIZE * 0.6);
+        push();
+        noStroke();
+        fill(255, 0, 0, 180);
+        manualTemperatureVertices.forEach(({ x, y }, index) => {
+            rect(x - halfMarker, y - halfMarker, markerSize, markerSize);
+            fill(255);
+            textAlign(CENTER, CENTER);
+            textSize(labelSize);
+            if (baseFont) {
+                textFont(baseFont);
+            }
+            text(`${index + 1}`, x, y);
+            fill(255, 0, 0, 180);
+        });
+        pop();
+    }
+
+    // Format today's date as DD Mmm YYYY for the HUD label.
+    function getCurrentDateLabel() {
+        const now = new Date();
+        const monthNames = [
+            'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+            'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'
+        ];
+        const day = String(now.getDate()).padStart(2, '0');
+        const month = monthNames[now.getMonth()];
+        const year = now.getFullYear();
+        return `${day} ${month} ${year}`;
+    }
+
+    function drawDateText() {
+        const label = getCurrentDateLabel();
+        const padding = 150;
+        const availableHeight = Math.max(16, height - padding * 2);
+        const textSizeValue = availableHeight * 1.1;
+        const availableWidth = Math.max(1, width - padding * 2);
+        const measuredWidth = (() => {
+            push();
+            textSize(textSizeValue);
+            if (baseFont && typeof textFont === 'function') {
+                textFont(baseFont);
+            }
+            const widthValue = textWidth(label);
+            pop();
+            return widthValue;
+        })();
+        const scaleX = measuredWidth > 0 ? Math.min(1, availableWidth / measuredWidth) : 1;
+
+        const renderLabel = (target, fillValue) => {
+            target.push();
+            target.translate(width / 2, height / 2);
+            target.textAlign(CENTER, CENTER);
+            target.textSize(textSizeValue);
+            if (baseFont && typeof target.textFont === 'function') {
+                target.textFont(baseFont);
+            }
+            target.scale(scaleX, 1.7);
+            target.noStroke();
+            target.fill(fillValue);
+            target.text(label, 0, -100);
+            target.pop();
+        };
+
+        if (pink) {
+            renderLabel(pink, 255);
+        }
+    }
+
+    function drawWhooshText() {
+        const label = 'WHOOSH!';
+        const centerX = width / 2;
+        const centerY = height * 0.3;
+        const baseSize = Math.min(width, height);
+        const textSizeValue = Math.max(24, baseSize * 0.12);
+        const hasDirection = typeof currentWindDirectionDeg === 'number' && !Number.isNaN(currentWindDirectionDeg);
+        const rotationRadians = radians(hasDirection ? currentWindDirectionDeg : 0);
+
+        const textScaleX = 0.2;
+        const textScaleY = 8;
+        const renderLabel = (target, colorValue) => {
+            target.push();
+            target.translate(centerX, centerY);
+            target.rotate(rotationRadians);
+            target.textAlign(CENTER, CENTER);
+            target.textSize(textSizeValue);
+            target.scale(textScaleX, textScaleY);
+            target.noStroke();
+            target.fill(colorValue);
+            if (baseFont && typeof target.textFont === 'function') {
+                target.textFont(baseFont);
+            }
+            target.text(label, 0, 0);
+            target.pop();
+        };
+
+        if (blue) {
+            renderLabel(blue, 255);
+            return;
+        }
+
+        push();
+        translate(centerX, centerY);
+        rotate(rotationRadians);
+        textAlign(CENTER, CENTER);
+        textSize(textSizeValue);
+        scale(textScaleX, textScaleY);
+        noStroke();
+        fill('#2140de');
+        if (baseFont) {
+            textFont(baseFont);
+        }
+        text(label, 0, 0);
+        pop();
+    }
+
+    function drawBlueGradientRect() {
+        const padding = 10;
+        const rectX = padding;
+        const rectY = padding;
+        const rectW = Math.max(0, width - padding * 2);
+        const rectH = Math.max(0, height - padding * 2);
+        const createCanvasTarget = () => ({
+            push: () => push(),
+            noStroke: () => noStroke(),
+            fill: (...args) => fill(...args),
+            rect: (...args) => rect(...args),
+            stroke: (...args) => stroke(...args),
+            strokeWeight: (...args) => strokeWeight(...args),
+            line: (...args) => line(...args),
+            pop: () => pop()
+        });
+
+        const renderGradient = target => {
+            const isRisoLayer = Array.isArray(target?.channelColor) && target.channelColor.length >= 3;
+            const cellWidth = 100;
+            const cellHeight = 20;
+            const rows = Math.ceil(rectH / cellHeight);
+            const cols = Math.ceil(rectW / cellWidth);
+
+            const lerp = (from, to, t) => from + (to - from) * t;
+
+            target.push();
+            target.noStroke();
+
+            for (let row = 0; row < rows; row++) {
+                for (let col = 0; col < cols; col++) {
+                    const isEven = (row + col) % 2 === 0;
+                    const startColor = isEven ? { r: 70, g: 120, b: 255 } : { r: 25, g: 45, b: 165 };
+                    const endColor = isEven ? { r: 30, g: 70, b: 230 } : { r: 12, g: 25, b: 120 };
+                    const startAlpha = isEven ? 255 : 210;
+                    const endAlpha = isEven ? 180 : 130;
+
+                    const x = rectX + col * cellWidth;
+                    const y = rectY + row * cellHeight;
+                    const w = Math.min(cellWidth, rectX + rectW - x);
+                    const h = Math.min(cellHeight, rectY + rectH - y);
+
+                    if (w <= 0 || h <= 0) {
+                        continue;
+                    }
+
+                    const gradientSteps = Math.max(1, Math.floor(h));
+                    const stripeHeight = h / gradientSteps;
+
+                    for (let stripe = 0; stripe < gradientSteps; stripe++) {
+                        const t = gradientSteps === 1 ? 0 : stripe / (gradientSteps - 1);
+                        if (isRisoLayer) {
+                            const alpha = Math.round(lerp(startAlpha, endAlpha, t));
+                            target.fill(alpha);
+                        } else {
+                            const r = Math.round(lerp(startColor.r, endColor.r, t));
+                            const g = Math.round(lerp(startColor.g, endColor.g, t));
+                            const b = Math.round(lerp(startColor.b, endColor.b, t));
+                            target.fill(r, g, b);
+                        }
+
+                        const lineY = y + stripe * stripeHeight;
+                        target.rect(x, lineY, w, stripeHeight + 1);
+                    }
+                }
+            }
+
+            target.pop();
+        };
+
+        const drawGradientBorder = target => {
+            if (!target) return;
+            const isRisoLayer = Array.isArray(target?.channelColor) && target.channelColor.length >= 3;
+            const borderWeight = 10;
+            const borderColor = isRisoLayer ? 255 : '#dfe3de';
+            target.push();
+            target.noFill();
+            target.strokeWeight(borderWeight);
+            target.stroke(borderColor);
+            const bottomY = rectY + rectH;
+            target.line(rectX, rectY, rectX, bottomY);
+            target.line(rectX + rectW, rectY, rectX + rectW, bottomY);
+            target.line(rectX, bottomY, rectX + rectW, bottomY);
+            target.pop();
+        };
+
+        const canvasTarget = createCanvasTarget();
+        const gradientTarget = blue || canvasTarget;
+        renderGradient(gradientTarget);
+        const borderTarget = mist || canvasTarget;
+        drawGradientBorder(borderTarget);
+    }
+
+    function getTemperatureVertexLabelLimit() {
+        if (typeof currentTempC !== 'number' || Number.isNaN(currentTempC)) {
+            return 0;
+        }
+        return Math.max(0, Math.round(currentTempC));
+    }
+
+    function generateTemperaturePolygonVertices(vertexCount, centerX, centerY, baseRadius, maxRadius, cacheKey) {
+        if (vertexCount < 3) return [];
+        const angleStep = TWO_PI / vertexCount;
+        const minRadius = Math.max(20, baseRadius * 0.45);
+        const expandedMaxRadius = Math.min(maxRadius, baseRadius * 2.5);
+        const usableMaxRadius = Math.min(maxRadius, Math.max(minRadius + 1, expandedMaxRadius));
+        const radii = getStableTemperaturePolygonRadii(
+            vertexCount,
+            minRadius,
+            usableMaxRadius,
+            angleStep,
+            cacheKey
+        );
+        return radii.map((radius, i) => {
+            const angle = -HALF_PI + angleStep * i;
+            return {
+                x: centerX + radius * Math.cos(angle),
+                y: centerY + radius * Math.sin(angle)
+            };
+        });
+    }
+
+    function getStableTemperaturePolygonRadii(count, minRadius, maxRadius, angleStep, cacheKey) {
+        if (temperaturePolygonCache.key !== cacheKey) {
+            temperaturePolygonCache = {
+                key: cacheKey,
+                radii: createRandomizedTemperatureRadii(count, minRadius, maxRadius, angleStep)
+            };
+        }
+        return temperaturePolygonCache.radii;
+    }
+
+    function createRandomizedTemperatureRadii(count, minRadius, maxRadius, angleStep) {
+        if (count < 3) return [];
+
+        const span = Math.max(maxRadius - minRadius, 1);
+        const base = minRadius + span * 0.6;      // default radius, slightly towards outer
+        const smallStep = span * 0.18;            // local wobble
+        const bigStep = span * 0.35;            // occasional bigger jump for irregularity
+
+        const radii = new Array(count);
+
+        // Make the randomness depend on temperature + vertex count
+        if (typeof randomSeed === 'function') {
+            const tempPart = Number.isFinite(currentTempC) ? Math.round(currentTempC * 10) : 0;
+            randomSeed(tempPart + count * 9973);
+        }
+
+        // Start near the base
+        let r = constrain(base + randomInRange(-smallStep, smallStep), minRadius, maxRadius);
+
+        for (let i = 0; i < count; i++) {
+            // smooth random walk: each new radius is near the previous one
+            let step = randomInRange(-smallStep, smallStep);
+
+            // every few vertices, allow a larger move to create more interesting corners
+            if (i % 4 === 0) {
+                step += randomInRange(-bigStep, bigStep);
+            }
+
+            r = constrain(r + step, minRadius, maxRadius);
+            radii[i] = r;
+        }
+
+        // Check that side lengths aren’t all nearly identical; if they are,
+        // fall back to the existing helper that forces more variation.
+        const lengths = getTemperaturePolygonSideLengths(radii, angleStep);
+        if (!hasMinimumTemperatureSideSeparation(lengths)) {
+            return forceTemperaturePolygonRadiiFallback(radii, minRadius, maxRadius, angleStep);
+        }
+
+        return radii.slice();
+    }
+
+    function getTemperaturePolygonSideLengths(radii, angleStep) {
+        const cosStep = Math.cos(angleStep);
+        const lengths = [];
+        for (let i = 0; i < radii.length; i++) {
+            const next = (i + 1) % radii.length;
+            const r1 = radii[i];
+            const r2 = radii[next];
+            const length = Math.sqrt(Math.max(0, r1 * r1 + r2 * r2 - 2 * r1 * r2 * cosStep));
+            lengths.push({ index: i, length });
+        }
+        return lengths;
+    }
+
+    function hasMinimumTemperatureSideSeparation(lengths) {
+        if (!lengths.length) return true;
+        const sorted = lengths.slice().sort((a, b) => a.length - b.length);
+        for (let i = 1; i < sorted.length; i++) {
+            if (sorted[i].length - sorted[i - 1].length < TEMP_POLYGON_SIDE_MIN_DIFF) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function forceTemperaturePolygonRadiiFallback(radii, minRadius, maxRadius, angleStep) {
+        const count = radii.length;
+        if (count < 3) return radii.slice();
+        const span = Math.max(maxRadius - minRadius, 1);
+        for (let i = 0; i < count; i++) {
+            const base = minRadius + (span * (i / count));
+            const offset = ((i % 2 === 0) ? -1 : 1) * span * 0.25;
+            radii[i] = constrain(base + offset, minRadius, maxRadius);
+        }
+        const maxAttempts = 200;
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            const lengths = getTemperaturePolygonSideLengths(radii, angleStep);
+            if (hasMinimumTemperatureSideSeparation(lengths)) {
+                return radii.slice();
+            }
+            for (let i = 0; i < count; i++) {
+                const direction = (i + attempt) % 2 === 0 ? 1 : -1;
+                const jitter = direction * randomInRange(4, 10);
+                radii[i] = constrain(radii[i] + jitter, minRadius, maxRadius);
+            }
+        }
+        return radii.slice();
+    }
+
+    function generateHumidityPolygonVertices(vertexCount, centerX, centerY, baseRadius, maxRadius, cacheKey) {
+        if (vertexCount < 3) return [];
+        const angleStep = TWO_PI / vertexCount;
+        const minRadius = Math.max(20, baseRadius * 0.45);
+        const expandedMaxRadius = Math.min(maxRadius, baseRadius * 2.5);
+        const usableMaxRadius = Math.min(maxRadius, Math.max(minRadius + 1, expandedMaxRadius));
+        const radii = getStableHumidityPolygonRadii(
+            vertexCount,
+            minRadius,
+            usableMaxRadius,
+            angleStep,
+            cacheKey
+        );
+        return radii.map((radius, i) => {
+            const angle = -HALF_PI + angleStep * i;
+            return {
+                x: centerX + radius * Math.cos(angle),
+                y: centerY + radius * Math.sin(angle)
+            };
+        });
+    }
+
+    function getStableHumidityPolygonRadii(count, minRadius, maxRadius, angleStep, cacheKey) {
+        if (humidityPolygonCache.key !== cacheKey) {
+            humidityPolygonCache = {
+                key: cacheKey,
+                radii: createRandomizedHumidityRadii(count, minRadius, maxRadius, angleStep)
+            };
+        }
+        return humidityPolygonCache.radii;
+    }
+
+    function createRandomizedHumidityRadii(count, minRadius, maxRadius, angleStep) {
+        if (count < 3) return [];
+
+        const span = Math.max(maxRadius - minRadius, 1);
+        const base = minRadius + span * 0.6;
+        const smallStep = span * 0.18;
+        const bigStep = span * 0.35;
+
+        const radii = new Array(count);
+
+        if (typeof randomSeed === 'function') {
+            const humidityPart = Number.isFinite(currentHumidity) ? Math.round(currentHumidity * 10) : 0;
+            randomSeed(humidityPart + count * 9973);
+        }
+
+        let r = constrain(base + randomInRange(-smallStep, smallStep), minRadius, maxRadius);
+
+        for (let i = 0; i < count; i++) {
+            let step = randomInRange(-smallStep, smallStep);
+            if (i % 4 === 0) {
+                step += randomInRange(-bigStep, bigStep);
+            }
+            r = constrain(r + step, minRadius, maxRadius);
+            radii[i] = r;
+        }
+
+        const lengths = getHumidityPolygonSideLengths(radii, angleStep);
+        if (!hasMinimumHumiditySideSeparation(lengths)) {
+            return forceHumidityPolygonRadiiFallback(radii, minRadius, maxRadius, angleStep);
+        }
+
+        return radii.slice();
+    }
+
+    function getHumidityPolygonSideLengths(radii, angleStep) {
+        const cosStep = Math.cos(angleStep);
+        const lengths = [];
+        for (let i = 0; i < radii.length; i++) {
+            const next = (i + 1) % radii.length;
+            const r1 = radii[i];
+            const r2 = radii[next];
+            const length = Math.sqrt(Math.max(0, r1 * r1 + r2 * r2 - 2 * r1 * r2 * cosStep));
+            lengths.push({ index: i, length });
+        }
+        return lengths;
+    }
+
+    function hasMinimumHumiditySideSeparation(lengths) {
+        if (!lengths.length) return true;
+        const sorted = lengths.slice().sort((a, b) => a.length - b.length);
+        for (let i = 1; i < sorted.length; i++) {
+            if (sorted[i].length - sorted[i - 1].length < HUMIDITY_POLYGON_SIDE_MIN_DIFF) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function forceHumidityPolygonRadiiFallback(radii, minRadius, maxRadius, angleStep) {
+        const count = radii.length;
+        if (count < 3) return radii.slice();
+        const span = Math.max(maxRadius - minRadius, 1);
+        for (let i = 0; i < count; i++) {
+            const base = minRadius + (span * (i / count));
+            const offset = ((i % 2 === 0) ? -1 : 1) * span * 0.25;
+            radii[i] = constrain(base + offset, minRadius, maxRadius);
+        }
+        const maxAttempts = 200;
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            const lengths = getHumidityPolygonSideLengths(radii, angleStep);
+            if (hasMinimumHumiditySideSeparation(lengths)) {
+                return radii.slice();
+            }
+            for (let i = 0; i < count; i++) {
+                const direction = (i + attempt) % 2 === 0 ? 1 : -1;
+                const jitter = direction * randomInRange(4, 10);
+                radii[i] = constrain(radii[i] + jitter, minRadius, maxRadius);
+            }
+        }
+        return radii.slice();
+    }
+
+    function getTemperaturePolygonCacheKey(vertexCount, radiusBase, radiusLimit) {
+        const tempPart = Number.isFinite(currentTempC) ? currentTempC.toFixed(2) : 'no-temp';
+        return [
+            vertexCount,
+            Math.round(radiusBase),
+            Math.round(radiusLimit),
+            tempPart
+        ].join('|');
+    }
+
+    function getHumidityPolygonCacheKey(vertexCount, radiusBase, radiusLimit) {
+        const humidityPart = Number.isFinite(currentHumidity) ? currentHumidity.toFixed(2) : 'no-humidity';
+        return [
+            vertexCount,
+            Math.round(radiusBase),
+            Math.round(radiusLimit),
+            humidityPart
+        ].join('|');
+    }
+
+    function getTemperaturePolygonVertexCount() {
+        if (typeof currentTempC !== 'number' || Number.isNaN(currentTempC)) return 0;
+        const roundedTemp = Math.round(currentTempC);
+        const minVerts = 3;
+        const maxVerts = 50;
+        return Math.max(minVerts, Math.min(maxVerts, roundedTemp));
+    }
+
+    function getHumidityPolygonVertexCount() {
+        if (typeof currentHumidity !== 'number' || Number.isNaN(currentHumidity)) return 0;
+        const clampedHumidity = Math.max(0, Math.min(100, currentHumidity));
+        const mapped = Math.round(lerpValue(3, 50, clampedHumidity / 100));
+        return Math.max(3, Math.min(50, mapped));
+    }
+
+    function updateManualTemperatureTarget(count) {
+        const sanitized = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+        if (manualTempTargetCount !== sanitized) {
+            manualTempTargetCount = sanitized;
+            manualTemperatureVertices = [];
+        } else if (manualTemperatureVertices.length > sanitized) {
+            manualTemperatureVertices.length = sanitized;
+        }
+        manualTempPlacementActive = sanitized >= 3;
+    }
+
+
+    function getCloudPieFraction() {
+        if (typeof currentCloudCover !== 'number') return 0;
+        return constrain(currentCloudCover / 100, 0, 1);
+    }
+
+    function getTemperatureDotCount() {
+        if (typeof currentTempC !== 'number' || Number.isNaN(currentTempC)) return 0;
+        return Math.max(0, Math.round(currentTempC));
+    }
+
+    function getPressureNormalized() {
+        if (typeof currentPressure !== 'number' || Number.isNaN(currentPressure)) {
+            return 0.5;
+        }
+        if (PRESSURE_MAX_HPA <= PRESSURE_MIN_HPA) {
+            return 0.5;
+        }
+        return constrain(
+            (currentPressure - PRESSURE_MIN_HPA) / (PRESSURE_MAX_HPA - PRESSURE_MIN_HPA),
+            0,
+            1
+        );
+    }
+
+    function getEffectiveRainType() {
+        if (isRainTestModeActive) {
+            return RAIN_TEST_MODES[rainTestModeIndex]?.type ?? null;
+        }
+        return currentPrecipType;
+    }
+
+    function getPrecipIntensityFromWeatherData(data) {
+        if (!data) return 'light';
+        const weather = data.weather?.[0];
+        const description = typeof weather?.description === 'string'
+            ? weather.description.toLowerCase()
+            : '';
+        let descriptionIntensity = 'light';
+        if (description.includes('heavy') || description.includes('extreme') || description.includes('violent')) {
+            descriptionIntensity = 'heavy';
+        } else if (description.includes('moderate') || description.includes('intermittent') || description.includes('shower')) {
+            descriptionIntensity = 'moderate';
+        } else if (description.includes('light')) {
+            descriptionIntensity = 'light';
+        }
+        const rainOneHour = typeof data.rain?.['1h'] === 'number' ? data.rain['1h'] : null;
+        const rainThreeHour = typeof data.rain?.['3h'] === 'number' ? data.rain['3h'] : null;
+        const snowOneHour = typeof data.snow?.['1h'] === 'number' ? data.snow['1h'] : null;
+        const snowThreeHour = typeof data.snow?.['3h'] === 'number' ? data.snow['3h'] : null;
+        const precipVolume = Math.max(
+            0,
+            rainOneHour ?? rainThreeHour ?? 0,
+            snowOneHour ?? snowThreeHour ?? 0
+        );
+        let volumeIntensity = 'light';
+        if (precipVolume >= PRECIP_VOLUME_THRESHOLD_HEAVY) {
+            volumeIntensity = 'heavy';
+        } else if (precipVolume >= PRECIP_VOLUME_THRESHOLD_MODERATE) {
+            volumeIntensity = 'moderate';
+        }
+        return (PRECIP_INTENSITY_RANK[volumeIntensity] >= PRECIP_INTENSITY_RANK[descriptionIntensity])
+            ? volumeIntensity
+            : descriptionIntensity;
+    }
+
+    function getStackCountForIntensity(intensity) {
+        return PRECIP_INTENSITY_STACK_COUNTS[intensity] ?? 1;
+    }
+
+    function drawIntermittentPrecipSymbols(type, intensity) {
+        const symbol = PRECIP_SYMBOLS[type];
+        if (!symbol) return;
+        const stackCount = getStackCountForIntensity(intensity);
+        const halfSpacing = PRECIP_SYMBOL_SPACING / 2;
+        const verticalOffset = (stackCount > 0)
+            ? -(stackCount - 1) * PRECIP_SYMBOL_VERTICAL_GAP / 2
+            : 0;
+        const shouldTilt = type === 'drizzle';
+        const drawStacks = drawSymbol => {
+            let rowIndex = 0;
+            for (let y = halfSpacing; y <= height + PRECIP_SYMBOL_SPACING; y += PRECIP_SYMBOL_SPACING) {
+                const rowOffset = (rowIndex % 2 === 1) ? halfSpacing : 0;
+                for (let x = rowOffset + halfSpacing; x <= width + PRECIP_SYMBOL_SPACING; x += PRECIP_SYMBOL_SPACING) {
+                    for (let i = 0; i < stackCount; i++) {
+                        const targetY = y + verticalOffset + (i * PRECIP_SYMBOL_VERTICAL_GAP);
+                        const shift = (type === 'snow') ? 0 : -PRECIP_SYMBOL_SPACING * PRECIP_SYMBOL_VERTICAL_SHIFT_FACTOR;
+                        drawSymbol(x, targetY + shift, shouldTilt);
+                    }
+                }
+                rowIndex += 1;
+            }
+        };
+
+        if (orange) {
+            orange.push();
+            orange.noStroke();
+            orange.fill(255);
+            orange.textAlign(CENTER, CENTER);
+            orange.textSize(PRECIP_SYMBOL_TEXT_SIZE);
+            if (precipFont && typeof orange.textFont === 'function') {
+                orange.textFont(precipFont);
+            }
+            drawStacks((x, y, tilt) => {
+                orange.push();
+                orange.translate(x, y);
+                if (tilt) {
+                    orange.rotate(PRECIP_DRIZZLE_TILT_RAD);
+                }
+                orange.text(symbol, 0, 0);
+                orange.pop();
+            });
+            orange.pop();
+            return;
+        }
+
+        push();
+        noStroke();
+        fill('#ff6600');
+        textAlign(CENTER, CENTER);
+        textSize(PRECIP_SYMBOL_TEXT_SIZE);
+        if (precipFont && typeof textFont === 'function') {
+            textFont(precipFont);
+        }
+        drawStacks((x, y, tilt) => {
+            push();
+            translate(x, y);
+            if (tilt) {
+                rotate(PRECIP_DRIZZLE_TILT_RAD);
+            }
+            text(symbol, 0, 0);
+            pop();
+        });
+        pop();
+    }
+
+    function getRainPolkaConfig() {
+        const type = getEffectiveRainType();
+        if (type === 'thunderstorm') {
+            return { diameter: 30, spacing: 40 };
+        }
+        return null;
+    }
+
+    function resolvePrecipTypeFromWeatherData(data) {
+        if (!data) return null;
+        const weather = data.weather?.[0];
+        const main = typeof weather?.main === 'string' ? weather.main.toLowerCase() : '';
+        const description = typeof weather?.description === 'string'
+            ? weather.description.toLowerCase()
+            : '';
+        if (main.includes('thunder') || description.includes('thunder')) {
+            return 'thunderstorm';
+        }
+        if (main.includes('drizzle') || description.includes('drizzle')) {
+            return 'drizzle';
+        }
+        if (main.includes('snow') || description.includes('snow')) {
+            return 'snow';
+        }
+        if (main.includes('rain') || description.includes('rain')) {
+            return 'rain';
+        }
+        const rainOneHour = typeof data.rain?.['1h'] === 'number' ? data.rain['1h'] : null;
+        const rainThreeHour = typeof data.rain?.['3h'] === 'number' ? data.rain['3h'] : null;
+        const rainVolume = Math.max(0, rainOneHour ?? rainThreeHour ?? 0);
+        if (rainVolume > 0) {
+            return 'rain';
+        }
+        return null;
+    }
+
+    function drawPolkaGrid(diameter, spacing, ellipseFn) {
+        if (typeof ellipseFn !== 'function' || spacing <= 0) {
+            return;
+        }
+        const halfSpacing = spacing / 2;
+        let rowIndex = 0;
+        for (let y = halfSpacing; y <= height + spacing; y += spacing) {
+            const rowOffset = (rowIndex % 2 === 1) ? halfSpacing : 0;
+            for (let x = rowOffset + halfSpacing; x <= width + spacing; x += spacing) {
+                ellipseFn(x, y, diameter, diameter);
+            }
+            rowIndex += 1;
+        }
+    }
+
+    function ensureCloudCheckerRect() {
+        const { w, h } = getCanvasBounds();
+        if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+            return null;
+        }
+        if (cloudCheckerRect && cloudCheckerRect.canvasW === w && cloudCheckerRect.canvasH === h) {
+            return cloudCheckerRect;
+        }
+        const rectWidth = randomInRange(w * CLOUD_CHECKER_MIN_WIDTH_FACTOR, w * CLOUD_CHECKER_MAX_WIDTH_FACTOR);
+        const rectHeight = randomInRange(h * CLOUD_CHECKER_MIN_HEIGHT_FACTOR, h * CLOUD_CHECKER_MAX_HEIGHT_FACTOR);
+        const rectX = (w - rectWidth) / 2;
+        const rectY = (h - rectHeight) / 2;
+        cloudCheckerRect = { x: rectX, y: rectY, w: rectWidth, h: rectHeight, canvasW: w, canvasH: h };
+        cloudCheckerPatternCache = { key: null, cols: 0, rows: 0, fillMap: [] };
+        return cloudCheckerRect;
+    }
+
+    function getCloudCheckerFillInfo() {
+        if (typeof currentCloudCover !== 'number') {
+            return { fillFraction: 0, filledCellsPerTen: 0 };
+        }
+        const clamped = constrain(currentCloudCover, 0, 100);
+        const filledCellsPerTen = Math.floor(clamped / 10);
+        return {
+            fillFraction: Math.min(1, Math.max(0, filledCellsPerTen / 10)),
+            filledCellsPerTen
+        };
+    }
+
+    function getCloudCheckerPattern(rect, filledCellsPerTen) {
+        if (!rect) return null;
+        const cols = Math.max(1, Math.floor(rect.w / CLOUD_CHECKER_CELL_SIZE));
+        const rows = Math.max(1, Math.floor(rect.h / CLOUD_CHECKER_CELL_SIZE));
+        const key = [
+            Math.round(rect.w),
+            Math.round(rect.h),
+            cols,
+            rows,
+            filledCellsPerTen
+        ].join('|');
+        if (cloudCheckerPatternCache.key === key) {
+            return cloudCheckerPatternCache;
+        }
+        const fillMap = [];
+        for (let row = 0; row < rows; row += 1) {
+            const rowData = [];
+            for (let col = 0; col < cols; col += 1) {
+                const patternIndex = (row + col) % 10;
+                rowData.push(patternIndex < filledCellsPerTen);
+            }
+            fillMap.push(rowData);
+        }
+        cloudCheckerPatternCache = { key, cols, rows, fillMap };
+        return cloudCheckerPatternCache;
+    }
+
+    function getCloudCheckerColumnWidths(rect, cols) {
+        if (!rect || !Number.isFinite(rect.w) || rect.w <= 0 || !Number.isFinite(cols) || cols <= 0) {
+            return [];
+        }
+        const factors = [];
+        for (let i = 0; i < cols; i += 1) {
+            if (i === 2 || i === 5 || i === 8) {
+                factors.push(2);
+            } else {
+                factors.push(1);
+            }
+        }
+        const factorSum = factors.reduce((sum, f) => sum + f, 0) || 1;
+        const baseWidth = rect.w / factorSum;
+        return factors.map(f => baseWidth * f);
+    }
+
+    function getCloudCheckerRowHeights(rect, rows) {
+        if (!rect || !Number.isFinite(rect.h) || rect.h <= 0 || !Number.isFinite(rows) || rows <= 0) {
+            return [];
+        }
+        const factors = [];
+        for (let i = 0; i < rows; i += 1) {
+            if (i === 1 || i === 3 || i === 5) {
+                factors.push(0.5);
+            } else {
+                factors.push(1);
+            }
+        }
+        const factorSum = factors.reduce((sum, f) => sum + f, 0) || 1;
+        const baseHeight = rect.h / factorSum;
+        return factors.map(f => baseHeight * f);
+    }
+
+    function drawCloudCoverCheckerRect() {
+        const rectConfig = ensureCloudCheckerRect();
+        if (!rectConfig) return;
+
+        const { fillFraction, filledCellsPerTen } = getCloudCheckerFillInfo();
+        const onlyBorder = fillFraction <= 0;
+        const pattern = getCloudCheckerPattern(rectConfig, filledCellsPerTen);
+        if (!pattern) return;
+
+        const strokeColor = '#ff6600';
+        const columnWidths = getCloudCheckerColumnWidths(rectConfig, pattern.cols);
+        const rowHeights = getCloudCheckerRowHeights(rectConfig, pattern.rows);
+        const drawForTarget = target => {
+            const rectFn = target ? target.rect.bind(target) : rect;
+            const fillFn = target ? target.fill.bind(target) : fill;
+            const noFillFn = target ? target.noFill.bind(target) : noFill;
+            const strokeFn = target ? target.stroke.bind(target) : stroke;
+            const noStrokeFn = target ? target.noStroke.bind(target) : noStroke;
+            const strokeWeightFn = target ? target.strokeWeight.bind(target) : strokeWeight;
+            const effectiveColor = target ? 255 : strokeColor;
+
+            strokeWeightFn(CLOUD_CHECKER_BORDER_WEIGHT);
+            strokeFn(effectiveColor);
+            noFillFn();
+            rectFn(rectConfig.x, rectConfig.y, rectConfig.w, rectConfig.h);
+            if (onlyBorder) return;
+
+            strokeWeightFn(CLOUD_CHECKER_CELL_BORDER_WEIGHT);
+            let yCursor = rectConfig.y;
+            for (let row = 0; row < pattern.rows; row += 1) {
+                const cellHeight = rowHeights[row] ?? 0;
+                let xCursor = rectConfig.x;
+                for (let col = 0; col < pattern.cols; col += 1) {
+                    const cellWidth = columnWidths[col] ?? 0;
+                    const x = xCursor;
+                    const y = yCursor;
+                    if (pattern.fillMap[row][col]) {
+                        noStrokeFn();
+                        fillFn(effectiveColor);
+                        rectFn(x, y, cellWidth, cellHeight);
+                        const strokeWithAlpha = (() => {
+                            const c = color(strokeColor);
+                            if (c && typeof c.setAlpha === 'function') {
+                                c.setAlpha(CLOUD_CHECKER_FILLED_BORDER_ALPHA);
+                            }
+                            return c || strokeColor;
+                        })();
+                        strokeWeightFn(CLOUD_CHECKER_CELL_BORDER_WEIGHT);
+                        if (target) {
+                            // p5.riso does not support alpha; draw on the riso layer, then add a translucent overlay on the base canvas.
+                            strokeFn(effectiveColor);
+                            noFillFn();
+                            rectFn(x, y, cellWidth, cellHeight);
+                            push();
+                            stroke(strokeWithAlpha);
+                            strokeWeight(CLOUD_CHECKER_CELL_BORDER_WEIGHT);
+                            noFill();
+                            rect(x, y, cellWidth, cellHeight);
+                            pop();
+                        } else {
+                            strokeFn(strokeWithAlpha);
+                        }
+                        noFillFn();
+                        rectFn(x, y, cellWidth, cellHeight);
+                    } else {
+                        strokeFn(effectiveColor);
+                        noFillFn();
+                        rectFn(x, y, cellWidth, cellHeight);
+                    }
+                    xCursor += cellWidth;
+                }
+                yCursor += cellHeight;
+            }
+        };
+
+        if (orange) {
+            orange.push();
+            drawForTarget(orange);
+            orange.pop();
+            return;
+        }
+
+        push();
+        drawForTarget(null);
+        pop();
+    }
+
+    function drawBlueCheckeredGrid() {
+        const columns = Math.ceil(width / CHECKER_GRID_CELL_WIDTH);
+        const rows = Math.ceil(height / CHECKER_GRID_CELL_HEIGHT);
+        const renderCell = (target, fillValue) => {
+            target.push();
+            target.noStroke();
+            target.fill(fillValue);
+            for (let row = 0; row < rows; row += 1) {
+                for (let col = 0; col < columns; col += 1) {
+                    if ((row + col) % 2 !== 0) continue;
+                    const x = col * CHECKER_GRID_CELL_WIDTH;
+                    const y = row * CHECKER_GRID_CELL_HEIGHT;
+                    target.rect(x, y, CHECKER_GRID_CELL_WIDTH, CHECKER_GRID_CELL_HEIGHT);
+                }
+            }
+            target.pop();
+        };
+
+        if (yellow) {
+            renderCell(yellow, 255);
+        } else {
+            push();
+            noStroke();
+            fill('#f5e327');
+            for (let row = 0; row < rows; row += 1) {
+                for (let col = 0; col < columns; col += 1) {
+                    if ((row + col) % 2 !== 0) continue;
+                    const x = col * CHECKER_GRID_CELL_WIDTH;
+                    const y = row * CHECKER_GRID_CELL_HEIGHT;
+                    rect(x, y, CHECKER_GRID_CELL_WIDTH, CHECKER_GRID_CELL_HEIGHT);
+                }
+            }
+            pop();
+        }
+    }
+
+    function drawRainPolkaDots() {
+        const type = getEffectiveRainType();
+        if (!type) return;
+        if (type === 'thunderstorm') {
+            const config = getRainPolkaConfig();
+            if (!config) return;
+            const { diameter, spacing } = config;
+            const drawFn = orange
+                ? orange.ellipse.bind(orange)
+                : ellipse;
+
+            if (orange) {
+                orange.push();
+                orange.noStroke();
+                orange.fill(255);
+                drawPolkaGrid(diameter, spacing, drawFn);
+                orange.pop();
+                return;
+            }
+
+            push();
+            noStroke();
+            fill('#ff6600');
+            drawPolkaGrid(diameter, spacing, drawFn);
+            pop();
+            return;
+        }
+
+        drawIntermittentPrecipSymbols(type, currentPrecipIntensity);
+    }
+
+    function measureTextWidth(content, size) {
+        if (typeof content !== 'string' || !content.length || typeof textWidth !== 'function') {
+            return 0;
+        }
+        const clampedSize = Math.max(1, size || 1);
+        push();
+        textSize(clampedSize);
+        if (baseFont) {
+            textFont(baseFont);
+        }
+        const measured = textWidth(content);
+        pop();
+        return measured;
+    }
+
+    function drawWindCompassPanel(rectX, rectY, rectWidth, rectHeight) {
+        if (mist) {
+            mist.push();
+            mist.noStroke();
+            mist.fill(255);
+            mist.rect(rectX, rectY, rectWidth, rectHeight);
+            mist.pop();
+        } else {
+            push();
+            noStroke();
+            fill('#dfe3de');
+            rect(rectX, rectY, rectWidth, rectHeight);
+            pop();
+        }
+
+        const centerX = rectX + rectWidth / 2;
+        const centerY = rectY + rectHeight / 2;
+        const textSizeValue = Math.max(1, rectHeight * WIND_TEXT_HEIGHT_FACTOR);
+        const hasDirection = typeof currentWindDirectionDeg === 'number' && !Number.isNaN(currentWindDirectionDeg);
+        const rotationRadians = radians((hasDirection ? currentWindDirectionDeg : 0) - 90);
+
+        const drawWindLabel = target => {
+            target.push();
+            target.noStroke();
+            target.fill(255);
+            target.textAlign(CENTER, CENTER);
+            target.textSize(textSizeValue / 3);
+            if (baseFont && typeof target.textFont === 'function') {
+                target.textFont(baseFont);
+            }
+            target.translate(centerX, centerY);
+            target.rotate(rotationRadians);
+            target.scale(WIND_WIDTH_SQUISH_FACTOR, 6);
+            target.text(WIND_LABEL_TEXT, 0, 0);
+            target.pop();
+        };
+
+        if (blue) {
+            drawWindLabel(blue);
+        } else {
+            push();
+            noStroke();
+            fill('#2140de');
+            textAlign(CENTER, CENTER);
+            textSize(textSizeValue);
+            if (baseFont) {
+                textFont(baseFont);
+            }
+            translate(centerX, centerY);
+            rotate(rotationRadians);
+            scale(WIND_WIDTH_SQUISH_FACTOR, 1);
+            text(WIND_LABEL_TEXT, 0, 0);
+            pop();
+        }
+    }
+
+    function drawLogShapeGridBackground(config) {
+        if (
+            !config ||
+            !Number.isFinite(config.cellSize) ||
+            config.cellSize <= 0 ||
+            !Number.isFinite(config.maxColumns) ||
+            !Number.isFinite(config.maxRows)
+        ) {
+            return;
+        }
+        const { gridLeft, gridTop, cellSize, maxColumns, maxRows } = config;
+        for (let row = 0; row < maxRows; row++) {
+            for (let col = 0; col < maxColumns; col++) {
+                const x = gridLeft + col * cellSize;
+                const y = gridTop + row * cellSize;
+                if (mist) {
+                    mist.push();
+                    mist.noStroke();
+                    mist.fill(50);
+                    mist.rect(x, y, cellSize, cellSize);
+                    mist.pop();
+                } else {
+                    push();
+                    noStroke();
+                    fill('#dfe3de');
+                    rect(x, y, cellSize, cellSize);
+                    pop();
+                }
+            }
+        }
+    }
+
+    function fetchWeather() {
+        currentPrecipType = null;
+        currentPrecipIntensity = 'light';
+        fetch(WEATHER_URL)
+            .then(res => res.json())
+            .then(data => {
+                currentMain = data.weather?.[0]?.main || 'Clear';
+                currentCloudCover = typeof data.clouds?.all === 'number' ? data.clouds.all : null;
+
+                const tempK = data.main?.temp;
+                currentTempC = typeof tempK === 'number' ? (tempK - 273.15) : null;
+
+                currentPressure = typeof data.main?.pressure === 'number'
+                    ? data.main.pressure
+                    : null;
+
+                const humidityValue = data.main?.humidity;
+                currentHumidity = typeof humidityValue === 'number'
+                    ? humidityValue
+                    : null;
+
+                const windMs = data.wind?.speed;
+                const windDeg = data.wind?.deg;
+                currentWindKnots = typeof windMs === 'number'
+                    ? windMs * 1.94384
+                    : null;
+                currentWindDirectionDeg = typeof windDeg === 'number'
+                    ? ((windDeg % 360) + 360) % 360
+                    : null;
+
+                console.log(
+                    'Weather:',
+                    currentMain,
+                    'Clouds:', currentCloudCover,
+                    'Temp (°C):', currentTempC,
+                    'Pressure (hPa):', currentPressure,
+                    'Humidity (%):', currentHumidity,
+                    'Wind (kn):', currentWindKnots,
+                    'Wind dir (deg):', currentWindDirectionDeg
+                );
+
+                currentPrecipType = resolvePrecipTypeFromWeatherData(data);
+                currentPrecipIntensity = getPrecipIntensityFromWeatherData(data);
+
+                // purely visual mappings now:
+                playCloudCoveragePattern(currentCloudCover);
+                playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+            })
+            .catch(err => {
+                console.error('Weather fetch failed', err);
+                currentMain = 'Clear';
+                currentCloudCover = null;
+                currentWindDirectionDeg = null;
+                currentPrecipType = null;
+                currentPrecipIntensity = 'light';
+            });
+    }
+
+    function keyPressed() {
+        const handleArrow = direction => {
+            if (isCloudPatternCyclerActive) {
+                stepCloudPatternCycler(direction);
+                return true;
+            }
+            if (isTempPatternCyclerActive) {
+                stepTempPatternCycler(direction);
+                return true;
+            }
+            if (isPressurePatternCyclerActive) {
+                stepPressurePatternCycler(direction);
+                return true;
+            }
+            if (isWindPatternCyclerActive) {
+                stepWindPatternCycler(direction);
+                return true;
+            }
+            if (isRainTestModeActive) {
+                stepRainTestMode(direction);
+                return true;
+            }
+            return false;
+        };
+
+        if (keyCode === LEFT_ARROW) {
+            if (handleArrow(-1)) return false;
+        }
+        if (keyCode === RIGHT_ARROW) {
+            if (handleArrow(1)) return false;
+        }
+    }
+
+    function keyTyped() {
+        if (key === 'c' || key === 'C') {
+            if (isCloudPatternCyclerActive) {
+                disableCloudPatternCycler();
+            } else {
+                enableCloudPatternCycler();
+            }
+            return false;
+        }
+
+        if (key === 't' || key === 'T') {
+            if (isTempPatternCyclerActive) {
+                disableTempPatternCycler();
+            } else {
+                enableTempPatternCycler();
+            }
+            return false;
+        }
+
+        if (key === 'p' || key === 'P') {
+            if (isPressurePatternCyclerActive) {
+                disablePressurePatternCycler();
+            } else {
+                enablePressurePatternCycler();
+            }
+            return false;
+        }
+
+        if (key === 'w' || key === 'W') {
+            if (isWindPatternCyclerActive) {
+                disableWindPatternCycler();
+            } else {
+                enableWindPatternCycler();
+            }
+            return false;
+        }
+
+        if (key === 'r' || key === 'R') {
+            if (isRainTestModeActive) {
+                disableRainTestMode();
+            } else {
+                enableRainTestMode();
+            }
+            return false;
+        }
+
+        if (isCloudPatternCyclerActive || isTempPatternCyclerActive || isPressurePatternCyclerActive || isWindPatternCyclerActive) {
+            return false;
+        }
+    }
+
+    function mousePressed() {
+        if (!manualTempPlacementActive) return;
+        if (manualTemperatureVertices.length >= manualTempTargetCount) return;
+        manualTemperatureVertices.push({ x: mouseX, y: mouseY });
+        return false;
+    }
+</script>
+
+<body>
+    <div id="sketch-holder"></div>
+</body>
+
+</html>

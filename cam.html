@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <title>Blink Detection</title>
+
+    <!-- p5.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/p5.js"></script>
+
+    <!-- ml5.js -->
+    <script src="https://unpkg.com/ml5@1/dist/ml5.min.js"></script>
+
+    <!-- <script src="https://cdnjs.cloudflare.com/ajax/libs/ml5/0.12.2/ml5.min.js"></script> -->
+</head>
+
+<body>
+    <script>
+        /*
+     * FaceMesh + Blink Detection + 7-sided Face Polygon
+     */
+
+        let faceMesh;
+        let video;
+        let faces = [];
+        let options = { maxFaces: 1, refineLandmarks: false, flipHorizontal: false };
+
+        // Rendering + detection tuning
+        const CANVAS_WIDTH = 320;
+        const CANVAS_HEIGHT = 240;
+        const DETECTION_INTERVAL = 140;   // ms between ml5 calls
+        const BLINK_THRESHOLD = 0.32;     // tweak as needed
+        const BLINK_COOLDOWN = 250;       // ms
+        const TEXT_DURATION = 600;        // ms
+        const FACE_POLYGON_INDICES = [
+            10, 63, 71, 127, 234, 172, 152, 454, 397, 323, 300, 292
+        ];
+
+        let facePolygonPoints = [];
+        let detectionInFlight = false;
+
+        // Blink detection variables
+        let blinkText = "";
+        let lastBlinkTime = 0;
+
+        function preload() {
+            // Load the faceMesh model
+            faceMesh = ml5.faceMesh(options);
+        }
+
+        function setup() {
+            createCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
+            // Create the webcam video and hide it
+            video = createCapture(VIDEO);
+            video.size(CANVAS_WIDTH, CANVAS_HEIGHT);
+            video.hide();
+            frameRate(30);
+            scheduleDetection();
+        }
+
+        function draw() {
+            // Draw the webcam video
+            image(video, 0, 0, width, height);
+
+            if (faces.length > 0) {
+                drawFacePolygon(facePolygonPoints);
+            }
+
+            // Draw BLINKED text
+            if (blinkText !== "") {
+                fill(255, 0, 0);
+                noStroke();
+                textSize(48);
+                textAlign(LEFT, TOP);
+                text(blinkText, 20, 20);
+
+                if (millis() - lastBlinkTime > TEXT_DURATION) {
+                    blinkText = "";
+                }
+            }
+        }
+
+        // Compute how open the eye is (vertical distance / horizontal distance)
+        function getEyeOpenRatio(face, side) {
+            let k = face.keypoints;
+
+            let top, bottom, leftCorner, rightCorner;
+
+            if (side === "left") {
+                // Left eye landmarks
+                top = k[159];
+                bottom = k[145];
+                leftCorner = k[33];
+                rightCorner = k[133];
+            } else {
+                // Right eye landmarks
+                top = k[386];
+                bottom = k[374];
+                leftCorner = k[362];
+                rightCorner = k[263];
+            }
+
+            if (!top || !bottom || !leftCorner || !rightCorner) {
+                return 1;
+            }
+
+            let vertical = dist(top.x, top.y, bottom.x, bottom.y);
+            let horizontal = dist(leftCorner.x, leftCorner.y, rightCorner.x, rightCorner.y);
+
+            if (horizontal === 0) return 1;
+
+            return vertical / horizontal;
+        }
+
+        // Trigger FaceMesh detection on a controlled interval to limit CPU/GPU load
+        function scheduleDetection() {
+            setInterval(() => {
+                if (!video || !video.elt || video.elt.readyState < 2) {
+                    return;
+                }
+                if (detectionInFlight) return;
+
+                detectionInFlight = true;
+                faceMesh.detect(video, (results) => {
+                    faces = results;
+                    processDetectionResults(results);
+                    detectionInFlight = false;
+                });
+            }, DETECTION_INTERVAL);
+        }
+
+        function processDetectionResults(results) {
+            if (results.length === 0) {
+                facePolygonPoints = [];
+                return;
+            }
+
+            const face = results[0];
+            facePolygonPoints = buildFacePolygonPoints(face);
+            evaluateBlink(face);
+        }
+
+        function buildFacePolygonPoints(face) {
+            let pts = FACE_POLYGON_INDICES
+                .map(idx => face.keypoints[idx])
+                .filter(pt => !!pt);
+
+            if (pts.length < 3) return [];
+
+            let centroid = pts.reduce((acc, pt) => {
+                acc.x += pt.x;
+                acc.y += pt.y;
+                return acc;
+            }, { x: 0, y: 0 });
+            centroid.x /= pts.length;
+            centroid.y /= pts.length;
+
+            pts.sort((a, b) => {
+                let angleA = Math.atan2(a.y - centroid.y, a.x - centroid.x);
+                let angleB = Math.atan2(b.y - centroid.y, b.x - centroid.x);
+                return angleA - angleB;
+            });
+
+            return pts;
+        }
+
+        function drawFacePolygon(points) {
+            if (points.length < 3) return;
+
+            noFill();
+            stroke(0, 0, 255);
+            strokeWeight(2);
+            beginShape();
+            for (let pt of points) {
+                vertex(pt.x, pt.y);
+            }
+            endShape(CLOSE);
+        }
+
+        function evaluateBlink(face) {
+            if (millis() - lastBlinkTime < BLINK_COOLDOWN) return;
+
+            let leftRatio = getEyeOpenRatio(face, "left");
+            let rightRatio = getEyeOpenRatio(face, "right");
+            let avgRatio = (leftRatio + rightRatio) / 2;
+
+            if (avgRatio < BLINK_THRESHOLD) {
+                blinkText = "BLINKED";
+                lastBlinkTime = millis();
+            }
+        }
+
+
+    </script>
+</body>
+
+</html>

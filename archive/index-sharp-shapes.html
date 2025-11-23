@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="en">
+<script src="https://unpkg.com/@strudel/web@1.0.3"></script>
+<title>itishotinsingapore</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<!-- <button id="play">play</button>
+<button id="stop">stop</button> -->
+<style>
+    body {
+        padding: 0%;
+        margin: 0%;
+    }
+</style>
+<script src="./libs/p5.riso.js"></script>
+<script>
+    initStrudel({
+        prebake: () => samples('github:tidalcycles/dirt-samples'),
+    });
+
+    // --- Event logging helpers -----------------------------------------------
+    // A general tap: log every event for a given sound name.
+    function withBeatLogger(pattern, opts = {}) {
+        const { soundName = null, onEvent = null } = opts;
+
+        return pattern.map(ev => {
+            // Strudel event fields can vary by version; cover common names
+            const note = ev?.n ?? ev?.note ?? ev?.degree ?? null;
+            const sound = ev?.s ?? ev?.sound ?? ev?.sample ?? null;
+            const when = ev?.when ?? ev?.time ?? null;  // scheduler time
+            const dur = ev?.dur ?? ev?.duration ?? null;
+
+            // 1) Log every beat/event (optionally filter by sound)
+            if (!soundName || sound === soundName) {
+                console.log(`[beat] sound=${sound} note=${note} when=${when} dur=${dur}`, ev);
+            }
+
+            // 2) Custom hook if you want extra handling
+            if (typeof onEvent === 'function') onEvent({ ev, note, sound, when, dur });
+
+            return ev; // IMPORTANT: pass the event through unchanged
+        });
+    }
+
+    // A specific logger for your example: note==0 AND sound=='jazz'
+    function withJazzZeroLogger(pattern) {
+        return withBeatLogger(pattern, {
+            soundName: 'jazz',
+            onEvent: ({ note, sound, when }) => {
+                if (sound === 'jazz' && Number(note) === 0) {
+                    console.log(`[jazz-0] note=0 on 'jazz' at ${when}`);
+                }
+            }
+        });
+    }
+
+
+
+    const API_KEY = 'b4c325fb8aaa17dd292d1fafa18eba8c';
+    const CITY = 'Singapore'; // change if needed
+    const WEATHER_URL = `https://api.openweathermap.org/data/2.5/weather?q=${CITY}&appid=${API_KEY}`;
+
+    const weatherPlayers = {
+        Clear: () => n('0 [2 <5 [[6],5]>] [4] 3*2').sound('jazz').log().play(),
+        Clouds: () => n('0 [2 2] [4 2] <3*2 [5 6, 2 2]>').sound('jazz').delay(.05).log().play(),
+        Drizzle: () => n('[[0 0] <0 1! 2 3>] [2 2 1 2] [4 2 1 2] [5 5, 3 6], <0 1 2 3>').sound('jazz').delay(.1).log().play(),
+        Rain: () => n("[[0 0] <0 1! 2 3>] [2 2 1 2] [4 2 1 2] [5 5 ~ 5, 3 6 3], <0 1 2 3>").sound("jazz").delay(.1).stack(sound("<[pink pink] ~ [pink pink] white>*8").lpf(1800)).log().play(),
+        Thunderstorm: () => n("[[0 0] <0 1! 2 3>] [2 6 1 2] [4 2 1 6] [5 5 ~ 5, 3 6 3], <0 1 2 3>").sound("jazz").delay(.1).stack(
+            sound("<bd*2 bd*4>, <white [pink ~ pink ~] brown [pink ~ pink brown6]>")
+        ).lpf(2800).log().play(),
+        Snow: () => n('[0 <0 3>] [1 2] [2] 0, <0 1 2 3>').sound('jazz').delay(0.6).gain(sine)
+            .lpf(800).stack(sound('<bd*2 bd*4>, <white pink brown pink> ~').vowel('<a e i o>')).log().play(),
+        Sand: () => n('[0 <0 1! 2 3>] [2 7 1 6] [4 6 1 2] 3*2, <0 1 2 3>').sound('glitch ')
+            .delay(.1).lpf('<1000 2000>').log().play()
+    };
+
+    const manualWeatherOrder = ['Clear', 'Clouds', 'Drizzle', 'Rain', 'Thunderstorm', 'Snow', 'Sand'];
+
+    const CLEAR_NOTE_TRIGGER = 'n:0 s:jazz';
+    const NOTE_ONE_TRIGGER = 'n:1 s:jazz';
+    const NOTE_TWO_TRIGGER = 'n:2 s:jazz';
+    const NOTE_THREE_TRIGGER = 'n:3 s:jazz';
+    const NOTE_FOUR_TRIGGER = 'n:4 s:jazz';
+    const NOTE_FIVE_TRIGGER = 'n:5 s:jazz';
+    const NOTE_SIX_TRIGGER = 'n:6 s:jazz';
+    const HAP_SQUARE_SIZE = 50;
+    const HAP_BORDER_WEIGHT = 12;
+    const NOTE_ONE_CIRCLE_DIAMETER = 50;
+    const NOTE_ONE_BORDER_WEIGHT = 10;
+    const NOTE_TWO_DIAMOND_WIDTH = 30;
+    const NOTE_TWO_DIAMOND_HEIGHT = 90;
+    const NOTE_TWO_BORDER_WEIGHT = 8;
+    const NOTE_TWO_CORNER_RADIUS = 24;
+    const NOTE_THREE_BORDER_WEIGHT = 14;
+    const NOTE_THREE_SHAPE_LIFE = 150;
+    const NOTE_FOUR_BORDER_WEIGHT = 12;
+    const NOTE_FOUR_SHAPE_LIFE = 150;
+    const NOTE_FIVE_BORDER_WEIGHT = 6;
+    const NOTE_FIVE_SHAPE_LIFE = 150;
+    const NOTE_SIX_BORDER_WEIGHT = 8;
+    const LIFE_OF_SHAPES = 100;
+    const SEQUENTIAL_NOTE_OFFSET = 40;
+    const SCALE_TIMINGS = {
+        appearGrow: 0.05,
+        appearSettle: 0.05,
+        disappearGrow: 0.05,
+        disappearShrink: 0.2
+    };
+    const NOTE_THREE_SCALE = 0.45; // 150% of the current scaled-down polygon size
+    const NOTE_THREE_BASE_VERTICES = [
+        { x: -83, y: -108 },
+        { x: -78, y: 140 },
+        { x: 70, y: 145 },
+        { x: -27, y: 83 }
+    ];
+    const NOTE_THREE_VERTICES = NOTE_THREE_BASE_VERTICES.map(({ x, y }) => ({
+        x: x * NOTE_THREE_SCALE,
+        y: y * NOTE_THREE_SCALE
+    }));
+    const NOTE_FOUR_VERTICES = [
+        { x: 27, y: 39 },
+        { x: 24, y: -95 },
+        { x: 47, y: -41 },
+        { x: 63, y: -73 },
+        { x: 73, y: -3 },
+        { x: 78, y: -28 },
+        { x: 124, y: 37 }
+    ];
+    const NOTE_FIVE_VERTICES = [
+        { x: -11, y: -55 },
+        { x: -60, y: 41 },
+        { x: 17, y: 88 },
+        { x: 41, y: 46 }
+    ];
+    const NOTE_SIX_VERTICES = [
+        { x: 34, y: -34 },
+        { x: 102, y: -24 },
+        { x: 26, y: 50 },
+        { x: 74, y: 67 }
+    ];
+    const hapSquares = [];
+    const noteOneCircles = [];
+    const noteTwoDiamonds = [];
+    const noteThreeShapes = [];
+    const noteFourShapes = [];
+    const noteFiveShapes = [];
+    const noteSixShapes = [];
+    const originalConsoleLog = console.log.bind(console);
+
+    console.log = (...args) => {
+        originalConsoleLog(...args);
+        const serialized = args.map(arg => {
+            if (typeof arg === 'string') {
+                return arg;
+            }
+            try {
+                return JSON.stringify(arg);
+            } catch (err) {
+                return String(arg);
+            }
+        }).join(' ');
+        if (serialized.includes(CLEAR_NOTE_TRIGGER)) {
+            enqueueHapSquare();
+        }
+        if (serialized.includes(NOTE_ONE_TRIGGER)) {
+            enqueueNoteOneCircle();
+        }
+        if (serialized.includes(NOTE_TWO_TRIGGER)) {
+            enqueueNoteTwoDiamond();
+        }
+        if (serialized.includes(NOTE_THREE_TRIGGER)) {
+            enqueueNoteThreeShape();
+        }
+        if (serialized.includes(NOTE_FOUR_TRIGGER)) {
+            enqueueNoteFourShape();
+        }
+        if (serialized.includes(NOTE_FIVE_TRIGGER)) {
+            enqueueNoteFiveShape();
+        }
+        if (serialized.includes(NOTE_SIX_TRIGGER)) {
+            enqueueNoteSixShape();
+        }
+    };
+
+    function enqueueHapSquare() {
+        const { w, h } = getCanvasBounds();
+        const defaultX = randBetween(w * 0.2, w * 0.8);
+        const defaultY = randBetween(h * 0.2, h * 0.8);
+        const { x, y } = resolveSequentialPosition(hapSquares, defaultX, defaultY);
+        hapSquares.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES
+        });
+    }
+
+    function enqueueNoteOneCircle() {
+        const { w, h } = getCanvasBounds();
+        const defaultX = randBetween(w * 0.2, w * 0.8);
+        const defaultY = randBetween(h * 0.2, h * 0.8);
+        const { x, y } = resolveSequentialPosition(noteOneCircles, defaultX, defaultY);
+        noteOneCircles.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES
+        });
+    }
+
+    function enqueueNoteTwoDiamond() {
+        const { w, h } = getCanvasBounds();
+        const defaultX = randBetween(w * 0.2, w * 0.8);
+        const defaultY = randBetween(h * 0.2, h * 0.8);
+        const { x, y } = resolveSequentialPosition(noteTwoDiamonds, defaultX, defaultY);
+        noteTwoDiamonds.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES
+        });
+    }
+
+    function enqueueNoteThreeShape() {
+        const { w, h } = getCanvasBounds();
+        const defaultX = randBetween(w * 0.2, w * 0.8);
+        const defaultY = randBetween(h * 0.2, h * 0.8);
+        const { x, y } = resolveSequentialPosition(noteThreeShapes, defaultX, defaultY);
+        noteThreeShapes.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES
+        });
+    }
+
+    function enqueueNoteFourShape() {
+        const { w, h } = getCanvasBounds();
+        const defaultX = randBetween(w * 0.2, w * 0.8);
+        const defaultY = randBetween(h * 0.2, h * 0.8);
+        const { x, y } = resolveSequentialPosition(noteFourShapes, defaultX, defaultY);
+        noteFourShapes.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES
+        });
+    }
+
+    function enqueueNoteFiveShape() {
+        const { w, h } = getCanvasBounds();
+        const defaultX = randBetween(w * 0.2, w * 0.8);
+        const defaultY = randBetween(h * 0.2, h * 0.8);
+        const { x, y } = resolveSequentialPosition(noteFiveShapes, defaultX, defaultY);
+        noteFiveShapes.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES
+        });
+    }
+
+    function enqueueNoteSixShape() {
+        const { w, h } = getCanvasBounds();
+        const defaultX = randBetween(w * 0.2, w * 0.8);
+        const defaultY = randBetween(h * 0.2, h * 0.8);
+        const { x, y } = resolveSequentialPosition(noteSixShapes, defaultX, defaultY);
+        noteSixShapes.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES
+        });
+    }
+
+    function getCanvasBounds() {
+        const w = (typeof width === 'number' && width > 0) ? width : window.innerWidth;
+        const h = (typeof height === 'number' && height > 0) ? height : window.innerHeight;
+        return { w, h };
+    }
+
+    function randBetween(min, max) {
+        return min + Math.random() * (max - min);
+    }
+
+    function resolveSequentialPosition(collection, defaultX, defaultY) {
+        const lastShape = collection[collection.length - 1];
+        if (lastShape) {
+            return {
+                x: lastShape.x + SEQUENTIAL_NOTE_OFFSET,
+                y: lastShape.y
+            };
+        }
+        return { x: defaultX, y: defaultY };
+    }
+
+    function lerpValue(start, end, t) {
+        return start + (end - start) * t;
+    }
+
+    function easeInOut(t) {
+        const clamped = Math.min(Math.max(t, 0), 1);
+        return 0.5 - 0.5 * Math.cos(Math.PI * clamped);
+    }
+
+    function getLifecycleScale(life, maxLife = LIFE_OF_SHAPES) {
+        const safeMax = Math.max(1, maxLife || LIFE_OF_SHAPES);
+        const clampedLife = Math.max(0, Math.min(life, safeMax));
+        const progress = 1 - clampedLife / safeMax;
+        const appearGrowDur = Math.max(0, SCALE_TIMINGS.appearGrow ?? 0);
+        const appearSettleDur = Math.max(0, SCALE_TIMINGS.appearSettle ?? 0);
+        const disappearGrowDur = Math.max(0, SCALE_TIMINGS.disappearGrow ?? 0);
+        const disappearShrinkDur = Math.max(0, SCALE_TIMINGS.disappearShrink ?? 0);
+        const appearGrowEnd = Math.min(1, appearGrowDur);
+        const appearSettleEnd = Math.min(1, appearGrowEnd + appearSettleDur);
+        const shrinkStart = Math.max(appearSettleEnd, 1 - disappearShrinkDur);
+        const disappearGrowStart = Math.max(appearSettleEnd, shrinkStart - disappearGrowDur);
+        const clamp01 = v => Math.max(0, Math.min(1, v));
+        const easedLerp = (from, to, start, end) => {
+            if (end <= start) return to;
+            const localT = clamp01((progress - start) / (end - start));
+            return lerpValue(from, to, easeInOut(localT));
+        };
+
+        if (progress <= 0) return 0;
+        if (progress >= 1) return 0;
+
+        if (appearGrowEnd > 0 && progress < appearGrowEnd) {
+            return easedLerp(0, 1.1, 0, appearGrowEnd);
+        }
+        if (appearSettleEnd > appearGrowEnd && progress < appearSettleEnd) {
+            return easedLerp(1.1, 1, appearGrowEnd, appearSettleEnd);
+        }
+        if (progress < disappearGrowStart) {
+            return 1;
+        }
+        if (shrinkStart > disappearGrowStart && progress < shrinkStart) {
+            return easedLerp(1, 1.1, disappearGrowStart, shrinkStart);
+        }
+        if (shrinkStart < 1) {
+            return easedLerp(1.1, 0, shrinkStart, 1);
+        }
+        return 0;
+    }
+
+
+    let currentMain = 'loading…';
+    let currentPlayer = null;
+    let playerRequestId = 0;
+
+    //riso stuffz
+    let blue, red, yellow;
+    let orange, green, purple, pink;
+
+
+    function setup() {
+        createCanvas(windowWidth, windowHeight).parent('sketch-holder');
+        const button = createButton('click me').id('play-button');
+        button.position(0, 100);
+        button.mousePressed(play);
+        const stopButton = createButton('stop music').id('stop-button');
+        stopButton.position(0, 140);
+        stopButton.mousePressed(stopMusic);
+        fetchWeather();
+        yellow = new Riso('yellow');
+        red = new Riso('red');
+        blue = new Riso('blue');
+        orange = new Riso('orange');
+        green = new Riso('fluorescentgreen');
+        purple = new Riso('purple');
+        pink = new Riso('fluorescentpink');
+    }
+
+    function draw() {
+        background(255);
+        clearRiso();
+        fill(255);
+        textSize(32);
+        text(`Weather: ${currentMain}`, 40, 80);
+
+        // blue.fill(255);
+        // blue.ellipse(width / 2, height / 2, 300, 300);
+
+        if (hapSquares.length) {
+            const halfSize = HAP_SQUARE_SIZE / 2;
+            for (let i = hapSquares.length - 1; i >= 0; i--) {
+                const square = hapSquares[i];
+                const scaleFactor = getLifecycleScale(square.life, square.maxLife);
+                if (yellow) {
+                    yellow.push();
+                    yellow.noFill();
+                    yellow.stroke(255);
+                    yellow.strokeWeight(HAP_BORDER_WEIGHT * scaleFactor);
+                    yellow.translate(square.x, square.y);
+                    yellow.scale(scaleFactor);
+                    yellow.rect(-halfSize, -halfSize, HAP_SQUARE_SIZE, HAP_SQUARE_SIZE);
+                    yellow.pop();
+                }
+                if (red) {
+                    red.push();
+                    red.noStroke();
+                    red.fill(255);
+                    red.translate(square.x, square.y);
+                    red.scale(scaleFactor);
+                    red.rect(-halfSize, -halfSize, HAP_SQUARE_SIZE, HAP_SQUARE_SIZE);
+                    red.pop();
+                }
+                square.life -= 1;
+                if (square.life <= 0) {
+                    hapSquares.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteOneCircles.length) {
+            for (let i = noteOneCircles.length - 1; i >= 0; i--) {
+                const circle = noteOneCircles[i];
+                const scaleFactor = getLifecycleScale(circle.life, circle.maxLife);
+                if (orange) {
+                    orange.noStroke();
+                    orange.fill(255);
+                    orange.push();
+                    orange.translate(circle.x, circle.y);
+                    orange.scale(scaleFactor);
+                    orange.ellipse(0, 0, NOTE_ONE_CIRCLE_DIAMETER, NOTE_ONE_CIRCLE_DIAMETER);
+                    orange.pop();
+                }
+                if (purple) {
+                    purple.noFill();
+                    purple.stroke(255);
+                    purple.strokeWeight(NOTE_ONE_BORDER_WEIGHT * scaleFactor);
+                    purple.push();
+                    purple.translate(circle.x, circle.y);
+                    purple.scale(scaleFactor);
+                    purple.ellipse(0, 0, NOTE_ONE_CIRCLE_DIAMETER, NOTE_ONE_CIRCLE_DIAMETER);
+                    purple.pop();
+                }
+                circle.life -= 1;
+                if (circle.life <= 0) {
+                    noteOneCircles.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteTwoDiamonds.length) {
+            for (let i = noteTwoDiamonds.length - 1; i >= 0; i--) {
+                const diamond = noteTwoDiamonds[i];
+                const scaleFactor = getLifecycleScale(diamond.life, diamond.maxLife);
+                if (green) {
+                    green.push();
+                    green.noStroke();
+                    green.fill(255);
+                    green.translate(diamond.x, diamond.y);
+                    green.rotate(PI / 4);
+                    green.scale(scaleFactor);
+                    green.rectMode(CENTER);
+                    green.rect(0, 0, NOTE_TWO_DIAMOND_WIDTH, NOTE_TWO_DIAMOND_HEIGHT, 0, NOTE_TWO_CORNER_RADIUS, 0, NOTE_TWO_CORNER_RADIUS);
+                    green.pop();
+                }
+                if (pink) {
+                    pink.push();
+                    pink.noFill();
+                    pink.stroke(255);
+                    pink.strokeWeight(NOTE_TWO_BORDER_WEIGHT * scaleFactor);
+                    pink.translate(diamond.x, diamond.y);
+                    pink.rotate(PI / 4);
+                    pink.scale(scaleFactor);
+                    pink.rectMode(CENTER);
+                    pink.rect(0, 0, NOTE_TWO_DIAMOND_WIDTH, NOTE_TWO_DIAMOND_HEIGHT, 0, NOTE_TWO_CORNER_RADIUS, 0, NOTE_TWO_CORNER_RADIUS);
+                    pink.pop();
+                }
+                diamond.life -= 1;
+                if (diamond.life <= 0) {
+                    noteTwoDiamonds.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteThreeShapes.length) {
+            for (let i = noteThreeShapes.length - 1; i >= 0; i--) {
+                const shape = noteThreeShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife);
+                if (pink) {
+                    pink.push();
+                    pink.noStroke();
+                    pink.fill(255);
+                    pink.translate(shape.x, shape.y);
+                    pink.scale(scaleFactor);
+                    pink.beginShape();
+                    NOTE_THREE_VERTICES.forEach(({ x, y }) => pink.vertex(x, y));
+                    pink.endShape(CLOSE);
+                    pink.pop();
+                }
+                if (yellow) {
+                    yellow.push();
+                    yellow.noFill();
+                    yellow.stroke(255);
+                    yellow.strokeWeight(NOTE_THREE_BORDER_WEIGHT * scaleFactor);
+                    yellow.translate(shape.x, shape.y);
+                    yellow.scale(scaleFactor);
+                    yellow.beginShape();
+                    NOTE_THREE_VERTICES.forEach(({ x, y }) => yellow.vertex(x, y));
+                    yellow.endShape(CLOSE);
+                    yellow.pop();
+                }
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteThreeShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteFourShapes.length) {
+            for (let i = noteFourShapes.length - 1; i >= 0; i--) {
+                const shape = noteFourShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife);
+                if (blue) {
+                    blue.push();
+                    blue.noStroke();
+                    blue.fill('#11e8e5');
+                    blue.translate(shape.x, shape.y);
+                    blue.scale(scaleFactor);
+                    blue.beginShape();
+                    NOTE_FOUR_VERTICES.forEach(({ x, y }) => blue.vertex(x, y));
+                    blue.endShape(CLOSE);
+                    blue.pop();
+                }
+                if (green) {
+                    green.push();
+                    green.noFill();
+                    green.stroke(255);
+                    green.strokeWeight(NOTE_FOUR_BORDER_WEIGHT * scaleFactor);
+                    green.translate(shape.x, shape.y);
+                    green.scale(scaleFactor);
+                    green.beginShape();
+                    NOTE_FOUR_VERTICES.forEach(({ x, y }) => green.vertex(x, y));
+                    green.endShape(CLOSE);
+                    green.pop();
+                }
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteFourShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteFiveShapes.length) {
+            for (let i = noteFiveShapes.length - 1; i >= 0; i--) {
+                const shape = noteFiveShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife);
+                if (yellow) {
+                    yellow.push();
+                    yellow.noStroke();
+                    yellow.fill(255);
+                    yellow.translate(shape.x, shape.y);
+                    yellow.scale(scaleFactor);
+                    yellow.beginShape();
+                    NOTE_FIVE_VERTICES.forEach(({ x, y }) => yellow.vertex(x, y));
+                    yellow.endShape(CLOSE);
+                    yellow.pop();
+                }
+                if (pink) {
+                    pink.push();
+                    pink.noFill();
+                    pink.stroke(255);
+                    pink.strokeWeight(NOTE_FIVE_BORDER_WEIGHT * scaleFactor);
+                    pink.translate(shape.x, shape.y);
+                    pink.scale(scaleFactor);
+                    pink.beginShape();
+                    NOTE_FIVE_VERTICES.forEach(({ x, y }) => pink.vertex(x, y));
+                    pink.endShape(CLOSE);
+                    pink.pop();
+                }
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteFiveShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteSixShapes.length) {
+            for (let i = noteSixShapes.length - 1; i >= 0; i--) {
+                const shape = noteSixShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife);
+                if (purple) {
+                    purple.push();
+                    purple.noStroke();
+                    purple.fill(255);
+                    purple.translate(shape.x, shape.y);
+                    purple.scale(scaleFactor);
+                    purple.beginShape();
+                    NOTE_SIX_VERTICES.forEach(({ x, y }) => purple.vertex(x, y));
+                    purple.endShape(CLOSE);
+                    purple.pop();
+                }
+                if (pink) {
+                    pink.push();
+                    pink.noFill();
+                    pink.stroke(255);
+                    pink.strokeWeight(NOTE_SIX_BORDER_WEIGHT * scaleFactor);
+                    pink.translate(shape.x, shape.y);
+                    pink.scale(scaleFactor);
+                    pink.beginShape();
+                    NOTE_SIX_VERTICES.forEach(({ x, y }) => pink.vertex(x, y));
+                    pink.endShape(CLOSE);
+                    pink.pop();
+                }
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteSixShapes.splice(i, 1);
+                }
+            }
+        }
+
+
+
+        drawRiso();
+
+    }
+
+    function fetchWeather() {
+        fetch(WEATHER_URL)
+            .then(res => res.json())
+            .then(data => {
+                currentMain = data.weather?.[0]?.main || 'Clear';
+                console.log('Current weather:', currentMain);
+                startWeather(currentMain);
+            })
+            .catch(err => {
+                console.error('Weather fetch failed', err);
+                currentMain = 'Clear';
+            });
+    }
+
+
+
+    function play() {
+        let main = currentMain ?? 'Clear';
+        //let main = 0;
+        startWeather(main);
+    }
+
+    function triggerWeather() {
+        startWeather(currentMain);
+    }
+
+    function startWeather(main) {
+        const requestId = ++playerRequestId;
+        stopMusic();
+        const maybePlayer = (weatherPlayers[main] || weatherPlayers.Clear)();
+        if (typeof maybePlayer?.then === 'function') {
+            maybePlayer.then(player => {
+                if (requestId === playerRequestId) {
+                    currentPlayer = player;
+                } else if (player?.stop) {
+                    // stop late players that resolved after a newer request started
+                    player.stop();
+                }
+            }).catch(err => console.error('Failed to start pattern', err));
+        } else {
+            currentPlayer = maybePlayer;
+        }
+    }
+
+    function stopMusic() {
+        if (currentPlayer?.stop) {
+            currentPlayer.stop();
+        }
+        if (typeof hush === 'function') {
+            hush();
+        }
+        currentPlayer = null;
+    }
+
+    function keyTyped() {
+        const idx = parseInt(key, 10) - 1;
+        if (idx >= 0 && idx < manualWeatherOrder.length) {
+            currentMain = manualWeatherOrder[idx];
+            console.log(`Manual weather override: ${currentMain}`);
+            triggerWeather();
+        }
+    }
+</script>
+
+<body>
+    <div id="sketch-holder"></div>
+
+</body>
+
+</html>

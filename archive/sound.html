@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Weather → Sound (OpenWeather x Strudel) + Visual</title>
+    <style>
+        :root {
+            --bg: #0b1020;
+            --fg: #e6edf3;
+            --muted: #94a3b8;
+            --card: #11182e;
+            --accent: #7dd3fc;
+            --good: #22c55e;
+            --warn: #f59e0b;
+            --danger: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            height: 100%;
+            margin: 0;
+        }
+
+        body {
+            background: radial-gradient(1200px 800px at 10% 10%, #0f1733, var(--bg));
+            color: var(--fg);
+            font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'Apple Color Emoji', 'Segoe UI Emoji';
+            min-height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            padding: 12px 18px;
+            text-align: left;
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 30;
+            background: rgba(11, 16, 32, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            backdrop-filter: blur(10px);
+            max-width: min(420px, calc(100vw - 320px));
+        }
+
+        header h1 {
+            margin: 0 0 6px;
+            font-size: 20px;
+        }
+
+        header p {
+            margin: 0;
+            color: var(--muted);
+        }
+
+        .container {
+            position: relative;
+            width: 100%;
+            max-width: none;
+            margin: 0;
+            padding: 0;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card {
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.02));
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
+        }
+
+        details.card {
+            padding: 0;
+            overflow: hidden;
+            position: fixed;
+            right: 20px;
+            width: min(360px, calc(100vw - 40px));
+            z-index: 25;
+            background: rgba(12, 16, 32, 0.8);
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(12px);
+        }
+
+        details.card summary {
+            cursor: pointer;
+            list-style: none;
+            font-weight: 600;
+            font-size: 16px;
+            padding: 16px 18px;
+        }
+
+        details.card summary::marker {
+            display: none;
+        }
+
+        details.card[open] .inner {
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        details.card .inner {
+            padding-top: 0;
+        }
+
+        details.card.dropdown:nth-of-type(1) {
+            top: 20px;
+        }
+
+        details.card.dropdown:nth-of-type(2) {
+            top: 160px;
+        }
+
+        details.card.dropdown:nth-of-type(3) {
+            top: 320px;
+        }
+
+        .card .inner {
+            padding: 16px 18px;
+        }
+
+        .viz-card {
+            flex: 1;
+            border: none;
+            box-shadow: none;
+            background: transparent;
+        }
+
+        .viz-card .inner {
+            height: 100%;
+            padding: 0;
+        }
+
+        form {
+            display: grid;
+            gap: 10px;
+            grid-template-columns: 1fr 1fr;
+        }
+
+        .row {
+            display: contents;
+        }
+
+        label {
+            font-weight: 600;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        input,
+        select,
+        button {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: #0f1731;
+            color: var(--fg);
+        }
+
+        input::placeholder {
+            color: #7b8aa4;
+        }
+
+        button {
+            background: linear-gradient(180deg, #1f3a8a, #1e293b);
+            cursor: pointer;
+            border: 1px solid rgba(125, 211, 252, 0.3);
+        }
+
+        button.accent {
+            background: linear-gradient(180deg, #0284c7, #0369a1);
+            border-color: rgba(125, 211, 252, .7);
+        }
+
+        .actions {
+            display: flex;
+            gap: 8px;
+            grid-column: 1 / -1;
+        }
+
+        .small {
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        pre {
+            margin: 0;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        code {
+            color: #a5b4fc;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 10px;
+            border-radius: 999px;
+            background: rgba(125, 211, 252, .12);
+            border: 1px solid rgba(125, 211, 252, .35);
+            color: #7dd3fc;
+            font-weight: 600;
+            font-size: 12px;
+        }
+
+        .grid2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .kv {
+            display: grid;
+            grid-template-columns: 100px 1fr;
+            gap: 8px;
+            font-size: 13px;
+        }
+
+        .footer {
+            position: fixed;
+            bottom: 12px;
+            left: 20px;
+            right: 20px;
+            text-align: center;
+            padding: 10px 12px;
+            color: var(--muted);
+            font-size: 12px;
+            background: rgba(11, 16, 32, 0.6);
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(8px);
+            z-index: 20;
+        }
+
+        a {
+            color: var(--accent);
+        }
+
+        @media (max-width: 980px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Visualizer */
+        .viz-wrap {
+            position: relative;
+            overflow: hidden;
+            border-radius: 0;
+            height: 100%;
+        }
+
+        #viz {
+            width: 100%;
+            height: 100vh;
+            display: block;
+            background: linear-gradient(180deg, #0e1530, #0b1226);
+        }
+
+        .lane-labels {
+            position: absolute;
+            inset: 8px auto auto 8px;
+            display: grid;
+            gap: 8px;
+            pointer-events: none;
+        }
+
+        .lane-labels span {
+            font-size: 11px;
+            color: #cbd5e1;
+            background: rgba(15, 23, 49, .4);
+            border: 1px solid rgba(255, 255, 255, .08);
+            padding: 3px 8px;
+            border-radius: 999px;
+            backdrop-filter: blur(6px);
+        }
+
+        .legend {
+            margin-top: 8px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            vertical-align: -1px;
+            margin-right: 6px;
+        }
+    </style>
+    <!-- Strudel: programmatic API (same engine as the REPL) -->
+    <script src="https://unpkg.com/@strudel/web@latest"></script>
+</head>
+
+<body>
+    <header>
+        <h1>Map current weather → live sound</h1>
+        <p>OpenWeather API → Strudel patterns. Enter your <strong>API key</strong> and a <strong>city</strong>, then
+            press <em>Play</em>.</p>
+    </header>
+
+    <div class="container">
+        <details class="card dropdown">
+            <summary>Controls</summary>
+            <div class="inner">
+                <div class="badge">🎧 Powered by Strudel</div>
+                <form id="cfg">
+                    <div class="row">
+                        <div>
+                            <label for="key">OpenWeather API key</label>
+                            <input id="key" name="key" type="password" placeholder="paste your API key here" required />
+                            <div class="small">Get one free at <a target="_blank" rel="noreferrer"
+                                    href="https://openweathermap.org/api">openweathermap.org/api</a></div>
+                        </div>
+                        <div>
+                            <label for="city">City</label>
+                            <input id="city" name="city" placeholder="e.g., Singapore, GB, San Francisco" required />
+                            <div class="small">You can add a country code, e.g. <code>Paris,FR</code>.</div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div>
+                            <label for="units">Units</label>
+                            <select id="units" name="units">
+                                <option value="metric">metric (°C, m/s)</option>
+                                <option value="imperial">imperial (°F, mph)</option>
+                                <option value="standard">standard (K, m/s)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="volume">Volume</label>
+                            <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" />
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div>
+                            <label for="tempoScale">Tempo scale</label>
+                            <input id="tempoScale" type="range" min="0.01" max="1" step="0.01" value="0.8" />
+                            <div class="small">Slide left to slow the global BPM (0.4×–1.2×).</div>
+                        </div>
+                    </div>
+
+                    <div class="actions">
+                        <button type="submit" class="accent">▶︎ Fetch & Play</button>
+                        <button type="button" id="stop">■ Stop</button>
+                    </div>
+                </form>
+            </div>
+        </details>
+
+        <details class="card dropdown">
+            <summary>What you’ll hear (mapping)</summary>
+            <div class="inner">
+                <div class="grid2">
+                    <div>
+                        <div class="kv">
+                            <div>Tempo</div>
+                            <div><code>temp → BPM</code> (0–40 °C → 60–180 BPM)</div>
+                        </div>
+                        <div class="kv">
+                            <div>Timbre</div>
+                            <div><code>wind → LPF cutoff</code> (calmer → brighter)</div>
+                        </div>
+                        <div class="kv">
+                            <div>Space</div>
+                            <div><code>humidity → room</code> (drier → smaller room)</div>
+                        </div>
+                        <div class="kv">
+                            <div>Groove</div>
+                            <div><code>conditions → rhythm layers</code> (Clear/Clouds/Rain/Storm/Snow)</div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="kv">
+                            <div>Windy</div>
+                            <div>adds <code>jux(rev)</code> stereo motion</div>
+                        </div>
+                        <div class="kv">
+                            <div>Rain</div>
+                            <div>adds claps & extra reverb</div>
+                        </div>
+                        <div class="kv">
+                            <div>Storm</div>
+                            <div>denser kick/snare pattern</div>
+                        </div>
+                        <div class="kv">
+                            <div>Snow</div>
+                            <div>lighter hats, airy texture</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </details>
+
+        <section class="card viz-card">
+            <div class="inner viz-wrap">
+                <h2>Live Visual (right → left)</h2>
+                <canvas id="viz" height="320"></canvas>
+                <div class="lane-labels" aria-hidden="true">
+                    <span>Tempo / Beats</span>
+                    <span>Wind / LPF</span>
+                    <span>Humidity / Room</span>
+                    <span>Conditions / Rhythm</span>
+                </div>
+                <div class="legend">
+                    <span><i class="dot" style="background:#7dd3fc"></i>beat markers</span>
+                    <span><i class="dot" style="background:#a78bfa"></i>LPF ribbon</span>
+                    <span><i class="dot" style="background:#34d399"></i>reverb halos</span>
+                    <span><i class="dot" style="background:#f472b6"></i>condition glyphs</span>
+                </div>
+            </div>
+        </section>
+
+        <details class="card dropdown">
+            <summary>Live Data</summary>
+            <div class="inner">
+                <pre id="out" class="small">(results appear here)</pre>
+            </div>
+        </details>
+
+        <details class="card dropdown">
+            <summary>Strudel Code</summary>
+            <div class="inner">
+                <pre id="strudelCode"
+                    class="small">// Generated Strudel pattern will show here after "Fetch & Play".</pre>
+            </div>
+        </details>
+    </div>
+
+    <footer class="footer">Built with <a href="https://strudel.cc/technical-manual/project-start/" target="_blank"
+            rel="noreferrer">@strudel/web</a> and <a href="https://openweathermap.org/current" target="_blank"
+            rel="noreferrer">OpenWeather Current Weather API</a>.</footer>
+
+    <script type="module">
+        // --- STRUDEL INIT (module mode) ---
+        const API = await initStrudel();
+
+        const ensureHelper = (name) => {
+            const fn = API[name] ?? window[name];
+            if (typeof fn !== 'function') throw new Error(`Strudel helper "${name}" is unavailable.`);
+            return fn;
+        };
+
+        const s = ensureHelper('s');
+        const soundHelper = ensureHelper('sound');
+        const noteHelper = ensureHelper('note');
+        const n = ensureHelper('n');
+        const stack = ensureHelper('stack');
+        const rev = ensureHelper('rev');
+        const hushHelper = ensureHelper('hush');
+        const samplesHelper = ensureHelper('samples');
+
+        const optionalHelper = (name) => {
+            try {
+                return ensureHelper(name);
+            } catch {
+                return null;
+            }
+        };
+        const sine = optionalHelper('sine');
+
+        await samplesHelper('github:tidalcycles/Dirt-Samples');
+        let gmLoaded = false;
+        try {
+            await samplesHelper('gm'); // General MIDI sound set for gm_* instruments
+            gmLoaded = true;
+        } catch (err) {
+            console.warn('Unable to load GM sound set, falling back to triangle synth.', err);
+        }
+        const temperatureVoice = gmLoaded
+            ? { id: 'gm_piano', code: "'gm_piano'", label: 'GM piano' }
+            : { id: 'triangle', code: "'triangle'", label: 'triangle synth (fallback)' };
+
+        Object.assign(window, {
+            s,
+            sound: soundHelper,
+            note: noteHelper,
+            n,
+            stack,
+            rev,
+            hush: hushHelper,
+            samples: (...args) => samplesHelper(...args)
+        });
+        const hush = hushHelper;
+
+        const out = document.querySelector('#out');
+        const codeOut = document.querySelector('#strudelCode');
+        const form = document.querySelector('#cfg');
+        const stopBtn = document.querySelector('#stop');
+        const volume = document.querySelector('#volume');
+        const tempoScale = document.querySelector('#tempoScale');
+        const DEFAULT_KEY = 'b4c325fb8aaa17dd292d1fafa18eba8c';
+        if (!form.key.value) form.key.value = DEFAULT_KEY;
+        if (!form.city.value) form.city.value = 'Singapore';
+
+        let current = null; // current pattern (to stop)
+
+        // helpers
+        const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+        const map = (v, a1, a2, b1, b2) => b1 + (b2 - b1) * ((v - a1) / (a2 - a1));
+        const toCelsius = (value, units) => {
+            if (value == null) return null;
+            switch (units) {
+                case 'imperial':
+                    return (value - 32) * 5 / 9;
+                case 'standard':
+                    return value - 273.15;
+                default:
+                    return value;
+            }
+        };
+        const toFahrenheit = (valueC) => valueC * 9 / 5 + 32;
+        const mapTempToNote = (valueC) => {
+            if (valueC == null || Number.isNaN(valueC)) return 60;
+            const f = toFahrenheit(valueC);
+            return Math.round(clamp(f, 36, 84));
+        };
+        const indent = (text = '', spaces = 4) => text
+            .split('\n')
+            .map(line => `${' '.repeat(spaces)}${line}`)
+            .join('\n');
+
+        const patternFactories = {
+            clear: () => ({
+                patterns: [n('0 [2] [4] 3*2').sound('jazz')],
+                codeLayers: ["n('0 [2] [4] 3*2').sound('jazz')"],
+                preserveTiming: true,
+                dry: true
+            }),
+            clouds: () => ({
+                patterns: [n('0 [2 2] [4 2] 3*2').sound('jazz').delay(0.05)],
+                codeLayers: ["n('0 [2 2] [4 2] 3*2').sound('jazz').delay(0.05)"],
+                dry: true,
+                preserveTiming: true
+            }),
+            drizzle: () => ({
+                patterns: [n('[0 <0 1! 2 3>] [2 2 1 2] [4 2 1 2] 3*2, <0 1 2 3>').sound('jazz').delay(0.1)],
+                codeLayers: ["n('[0 <0 1! 2 3>] [2 2 1 2] [4 2 1 2] 3*2, <0 1 2 3>').sound('jazz').delay(0.1)"],
+                preserveTiming: true,
+                dry: true
+            }),
+            thunderstorm: () => {
+                const melodic = n('[0 <0 1! 2 3>] [2 2 1 2] [4 2 1 2] 3*2, <0 1 2 3>')
+                    .sound('jazz')
+                    .delay(0.1);
+                const melodicCode = "n('[0 <0 1! 2 3>] [2 2 1 2] [4 2 1 2] 3*2, <0 1 2 3>').sound('jazz').delay(0.1)";
+                const percussion = soundHelper('<bd*2 bd*4>, <white [pink ~ pink ~] brown [pink ~ pink pink]> ~');
+                const percussionCode = "sound('<bd*2 bd*4>, <white [pink ~ pink ~] brown [pink ~ pink pink]> ~')";
+                return { patterns: [melodic, percussion], codeLayers: [melodicCode, percussionCode], preserveTiming: true, dry: true };
+            },
+            snow: () => {
+                let melodic = n('[0 <0 3>] [1 2] [2] 0, <0 1 2 3>').sound('jazz').delay(0.6).lpf(800);
+                const melodicCodeBase = "n('[0 <0 3>] [1 2] [2] 0, <0 1 2 3>').sound('jazz').delay(0.6).lpf(800)";
+                melodic = sine ? melodic.gain(sine) : melodic.gain(0.75);
+                const melodicCode = sine ? `${melodicCodeBase}.gain(sine)` : `${melodicCodeBase}.gain(0.75)`;
+                const texture = soundHelper('<bd*2 bd*4>, <white pink brown pink> ~').vowel('<a e i o>');
+                const textureCode = "sound('<bd*2 bd*4>, <white pink brown pink> ~').vowel('<a e i o>')";
+                return { patterns: [melodic, texture], codeLayers: [melodicCode, textureCode], preserveTiming: true, dry: true };
+            },
+            sand: () => ({
+                patterns: [n('[0 <0 1! 2 3>] [2 2 1 2] [4 2 1 2] 3*2, <0 1 2 3>').sound('bytebeat').delay(0.1).lpf('<1000 2000>')],
+                codeLayers: ["n('[0 <0 1! 2 3>] [2 2 1 2] [4 2 1 2] 3*2, <0 1 2 3>').sound('bytebeat').delay(0.1).lpf('<1000 2000>')"]
+            })
+        };
+
+        function conditionPatterns(main) {
+            const key = (main || '').toLowerCase();
+            switch (key) {
+                case 'clear':
+                    return patternFactories.clear();
+                case 'clouds':
+                case 'cloudy':
+                    return patternFactories.clouds();
+                case 'drizzle':
+                case 'rain':
+                    return patternFactories.drizzle();
+                case 'thunderstorm':
+                case 'thunder':
+                    return patternFactories.thunderstorm();
+                case 'snow':
+                    return patternFactories.snow();
+                case 'sand':
+                    return patternFactories.sand();
+                default:
+                    return patternFactories.clear();
+            }
+        }
+
+        function buildPattern(weather, units) {
+            const main = (weather.weather?.[0]?.main || 'Clear');
+            const tempC = toCelsius(weather.main.temp, units);
+            const tempMinC = toCelsius(weather.main?.temp_min ?? weather.main.temp, units);
+            const tempMaxC = toCelsius(weather.main?.temp_max ?? weather.main.temp, units);
+            const feelsLikeC = toCelsius(weather.main?.feels_like ?? weather.main.temp, units);
+            const wind = weather.wind?.speed ?? 0; // m/s or mph
+            const windMS = units === 'imperial' ? wind * 0.44704 : wind;
+            const humidity = weather.main?.humidity ?? 50;
+
+            const bpm = clamp(map(tempC, 0, 40, 60, 180), 60, 180);
+            const bpmScaled = Math.round(clamp(bpm * parseFloat(tempoScale?.value || '1'), 20, 200));
+            const cutoff = Math.round(clamp(map(windMS, 0, 20, 20000, 800), 400, 20000));
+            const roomAmt = clamp(map(humidity, 0, 100, 0.2, 2.8), 0.2, 3.2);
+
+            let condition = conditionPatterns(main);
+            if (!condition) condition = patternFactories.clear();
+            let layers = condition.patterns;
+            let codeLayers = condition.codeLayers ?? [];
+            if (!layers || layers.length === 0) {
+                const fallback = patternFactories.clear();
+                layers = fallback.patterns;
+                codeLayers = fallback.codeLayers ?? [];
+            }
+            const combined = layers.length === 1 ? layers[0] : stack(...layers);
+            const safeCodeLayers = codeLayers && codeLayers.length ? codeLayers : ['silence'];
+            const combinedCode = safeCodeLayers.length === 1 ? safeCodeLayers[0] : `stack(${safeCodeLayers.join(', ')})`;
+
+            let weatherPattern = condition?.preserveTiming ? combined : combined.cpm(bpmScaled);
+            let weatherCode = condition?.preserveTiming ? combinedCode : `${combinedCode}.cpm(${bpmScaled})`;
+            if (!condition?.dry) {
+                weatherPattern = weatherPattern.room(roomAmt).lpf(cutoff);
+                weatherCode = `${weatherCode}.room(${roomAmt.toFixed(2)}).lpf(${cutoff})`;
+                if (windMS > 8) {
+                    weatherPattern = weatherPattern.jux(rev);
+                    weatherCode += '.jux(rev)';
+                }
+            }
+
+            const tempNotes = [
+                mapTempToNote(tempMinC ?? tempC),
+                mapTempToNote(tempC),
+                mapTempToNote(feelsLikeC ?? tempC),
+                mapTempToNote(tempMaxC ?? tempC)
+            ];
+            const tempPattern = noteHelper(tempNotes.join(' '))
+                .sound(temperatureVoice.id)
+                .gain('[0.5 1.2]*4');
+            const tempPatternCode = `note('${tempNotes.join(' ')}').sound(${temperatureVoice.code}).gain('[0.5 1.2]*4')`;
+
+            let p = stack(weatherPattern, tempPattern);
+            let gainValue = parseFloat(volume.value || '0.9');
+            if (Number.isNaN(gainValue)) gainValue = 0.9;
+            p = p.gain(gainValue);
+            const strudelCode = `stack(\n${indent(weatherCode)},\n${indent(tempPatternCode)}\n).gain(${gainValue.toFixed(2)})`;
+
+            return {
+                pattern: p,
+                meta: {
+                    bpm: bpmScaled,
+                    baseBpm: Math.round(bpm),
+                    cutoff,
+                    roomAmt: +roomAmt.toFixed(2),
+                    main,
+                    tempC: +tempC.toFixed(1),
+                    tempNotes,
+                    windMS: +windMS.toFixed(2),
+                    humidity
+                },
+                strudelCode
+            };
+        }
+
+        async function getWeather({ key, city, units }) {
+            const url = new URL('https://api.openweathermap.org/data/2.5/weather');
+            url.search = new URLSearchParams({ q: city, appid: key, units }).toString();
+            const res = await fetch(url.toString());
+            if (!res.ok) throw new Error(`OpenWeather error ${res.status}`);
+            return res.json();
+        }
+
+        const defaultCodeMsg = '// Generated Strudel pattern will show here after "Fetch & Play".';
+        if (codeOut) codeOut.textContent = defaultCodeMsg;
+
+        function show(meta, raw, codeText = '') {
+            const { bpm, baseBpm = bpm, cutoff, roomAmt, main, tempC, windMS, humidity } = meta;
+            const weatherMain = raw.weather?.[0]?.main ?? 'Unknown';
+            const lines = [
+                `Condition: ${main}`,
+                `Temp: ${tempC}°C  → BPM: ${baseBpm} (scaled → ${bpm})`,
+                `Wind: ${windMS} m/s  → LPF: ${cutoff} Hz ${windMS > 8 ? '(+ jux rev)' : ''}`,
+                `Humidity: ${humidity}% → Room: ${roomAmt.toFixed(2)}`,
+                `Temp voice: ${temperatureVoice.label}`,
+                '',
+                `Weather[0].main: ${weatherMain}`
+            ];
+            out.textContent = lines.join('\n');
+            if (codeOut) codeOut.textContent = codeText?.trim() ? codeText : defaultCodeMsg;
+        }
+
+        // --- VISUALIZER ---
+        const canvas = document.getElementById('viz');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            const dpr = Math.max(1, window.devicePixelRatio || 1);
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = Math.floor(rect.width * dpr);
+            canvas.height = Math.floor(rect.height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        addEventListener('resize', resizeCanvas, { passive: true });
+        resizeCanvas();
+
+        const lanes = [
+            { y: 36, h: 60 },   // Tempo / Beats
+            { y: 112, h: 70 },  // Wind / LPF
+            { y: 196, h: 60 },  // Humidity / Room
+            { y: 264, h: 50 }   // Conditions / Rhythm
+        ];
+
+        let meta = { bpm: 120, cutoff: 8000, roomAmt: 0.8, main: 'Clear', tempC: 24, windMS: 2, humidity: 60 };
+        let scrollX = 0; // world offset in pixels (grows over time)
+        let last = performance.now();
+
+        function drawBackground() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            // lane separators
+            ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+            ctx.lineWidth = 1;
+            lanes.forEach(l => {
+                ctx.beginPath();
+                ctx.moveTo(0, l.y + l.h + 8);
+                ctx.lineTo(canvas.width, l.y + l.h + 8);
+                ctx.stroke();
+            });
+        }
+
+        function drawTempo(width) {
+            const lane = lanes[0];
+            const pxPerBeat = 80; // visual spacing
+            const speed = (meta.bpm / 60) * pxPerBeat; // px per second
+            const offset = (scrollX % pxPerBeat);
+            // moving beat posts R→L
+            ctx.save();
+            ctx.translate(-offset, 0);
+            ctx.fillStyle = '#7dd3fc';
+            for (let x = canvas.width; x > -pxPerBeat * 2; x -= pxPerBeat) {
+                ctx.fillRect(x - 2, lane.y, 3, lane.h);
+                // sub-beats
+                ctx.globalAlpha = 0.45;
+                ctx.fillRect(x - pxPerBeat / 2 - 1, lane.y + lane.h * .4, 2, lane.h * .6);
+                ctx.globalAlpha = 1;
+            }
+            ctx.restore();
+            return speed; // tell the main loop how fast to scroll
+        }
+
+        function drawWind() {
+            const lane = lanes[1];
+            const mid = lane.y + lane.h / 2;
+            const amp = map(meta.windMS, 0, 20, 2, 16);
+            const thickness = map(meta.cutoff, 800, 20000, 22, 4);
+            ctx.save();
+            ctx.beginPath();
+            const step = 16; // pixels between points
+            ctx.moveTo(canvas.width, mid);
+            for (let x = canvas.width; x >= -step; x -= step) {
+                const t = (x + scrollX) * 0.02;
+                const y = mid + Math.sin(t) * amp + Math.cos(t * 0.7) * (amp * 0.5);
+                ctx.lineTo(x, y);
+            }
+            ctx.strokeStyle = 'rgba(167,139,250,0.9)';
+            ctx.lineWidth = thickness;
+            ctx.stroke();
+            // windy stereo indicator (jux rev): flicker dots
+            if (meta.windMS > 8) {
+                ctx.globalAlpha = 0.8;
+                for (let i = 0; i < 10; i++) {
+                    const x = Math.random() * canvas.width;
+                    const y = mid + (Math.random() - 0.5) * lane.h;
+                    ctx.fillStyle = 'rgba(167,139,250,0.6)';
+                    ctx.beginPath(); ctx.arc(x, y, 2 + Math.random() * 2, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+            }
+            ctx.restore();
+        }
+
+        function drawHumidity() {
+            const lane = lanes[2];
+            const centerY = lane.y + lane.h / 2;
+            const baseR = map(meta.roomAmt, 0.2, 3.2, 8, 30); // bigger room → bigger halo
+            const density = Math.round(map(meta.humidity, 0, 100, 6, 18));
+            ctx.save();
+            for (let i = 0; i < density; i++) {
+                const x = (canvas.width - (i * 60) + (scrollX % 60));
+                const y = centerY + (Math.sin((scrollX * 0.01 + i) * 0.6) * (lane.h / 3));
+                const r = baseR + Math.sin((scrollX * 0.02 + i) * 0.8) * (baseR * 0.35);
+                // core
+                ctx.fillStyle = 'rgba(52,211,153,0.5)';
+                ctx.beginPath(); ctx.arc(x, y, Math.max(2, r * 0.4), 0, Math.PI * 2); ctx.fill();
+                // halo
+                const grd = ctx.createRadialGradient(x, y, r * 0.2, x, y, r);
+                grd.addColorStop(0, 'rgba(52,211,153,0.35)');
+                grd.addColorStop(1, 'rgba(52,211,153,0.0)');
+                ctx.fillStyle = grd;
+                ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        function drawConditions() {
+            const lane = lanes[3];
+            const glyphW = 28;
+            const gap = 36;
+            const total = Math.ceil(canvas.width / gap) + 2;
+            for (let i = 0; i < total; i++) {
+                const x = canvas.width - (i * gap) + (scrollX % gap);
+                const cy = lane.y + lane.h / 2;
+                ctx.save();
+                if (meta.main === 'Rain' || meta.main === 'Drizzle') {
+                    // vertical raindrops
+                    ctx.strokeStyle = 'rgba(244,114,182,0.85)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.moveTo(x, cy - 12); ctx.lineTo(x, cy + 14); ctx.stroke();
+                    ctx.beginPath(); ctx.arc(x, cy + 14, 2.5, 0, Math.PI * 2); ctx.fillStyle = 'rgba(244,114,182,0.85)'; ctx.fill();
+                } else if (meta.main === 'Thunderstorm') {
+                    // lightning zigzag
+                    ctx.strokeStyle = 'rgba(239,68,68,0.9)'; ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(x - glyphW / 2, cy - 10); ctx.lineTo(x, cy); ctx.lineTo(x - glyphW / 4, cy); ctx.lineTo(x + glyphW / 2, cy + 14);
+                    ctx.stroke();
+                } else if (meta.main === 'Snow') {
+                    // snowflake
+                    ctx.strokeStyle = 'rgba(244,114,182,0.9)'; ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(x - 8, cy); ctx.lineTo(x + 8, cy); ctx.moveTo(x, cy - 8); ctx.lineTo(x, cy + 8);
+                    ctx.moveTo(x - 6, cy - 6); ctx.lineTo(x + 6, cy + 6); ctx.moveTo(x - 6, cy + 6); ctx.lineTo(x + 6, cy - 6);
+                    ctx.stroke();
+                } else if (meta.main === 'Clouds') {
+                    // cloud blocks
+                    ctx.fillStyle = 'rgba(244,114,182,0.85)';
+                    ctx.fillRect(x - 10, cy - 8, 20, 12);
+                    ctx.beginPath(); ctx.arc(x - 6, cy - 8, 6, 0, Math.PI * 2); ctx.fill();
+                    ctx.beginPath(); ctx.arc(x + 2, cy - 10, 7, 0, Math.PI * 2); ctx.fill();
+                } else {
+                    // Clear: sleek pulses
+                    ctx.fillStyle = 'rgba(244,114,182,0.85)';
+                    ctx.beginPath(); ctx.arc(x, cy, 4 + 2 * Math.sin((scrollX * 0.05 + i)), 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        function loop(now = performance.now()) {
+            const dt = Math.min(0.05, (now - last) / 1000); // clamp to avoid jumps
+            last = now;
+            drawBackground();
+            // scroll speed driven by BPM from tempo lane
+            const pxPerBeat = 80;
+            const speed = (meta.bpm / 60) * pxPerBeat; // px/s
+            scrollX += speed * dt;
+
+            drawTempo();
+            drawWind();
+            drawHumidity();
+            drawConditions();
+            requestAnimationFrame(loop);
+        }
+        loop();
+
+        function updateVisual(newMeta) { meta = { ...meta, ...newMeta }; }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+                const key = form.key.value.trim();
+                const city = form.city.value.trim();
+                const units = form.units.value;
+                if (!key || !city) throw new Error('Please fill API key and city.');
+
+                hush();
+                current = null;
+
+                const weather = await getWeather({ key, city, units });
+                const { pattern, meta: m, strudelCode } = buildPattern(weather, units);
+                current = pattern.play();
+                show(m, weather, strudelCode);
+                updateVisual(m);
+            } catch (err) {
+                out.textContent = '⚠️ ' + (err?.message || err);
+                if (codeOut) codeOut.textContent = defaultCodeMsg;
+            }
+        });
+
+        stopBtn.addEventListener('click', () => { hush(); current = null; });
+    </script>
+</body>
+
+</html>

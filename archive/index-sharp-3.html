@@ -1,0 +1,2039 @@
+<!doctype html>
+<html lang="en">
+<script src="https://unpkg.com/@strudel/web@1.0.3"></script>
+<title>itishotinsingapore</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<script src="./lib/p5.grain.min.js"></script>
+
+<!-- <button id="play">play</button>
+<button id="stop">stop</button> -->
+<style>
+    body {
+        padding: 0%;
+        margin: 0%;
+    }
+</style>
+<script src="./libs/p5.riso.js"></script>
+<script>
+    initStrudel({
+        prebake: () => samples('github:tidalcycles/dirt-samples'),
+    });
+
+    // --- Event logging helpers -----------------------------------------------
+    // A general tap: log every event for a given sound name.
+    function withBeatLogger(pattern, opts = {}) {
+        const { soundName = null, onEvent = null } = opts;
+
+        return pattern.map(ev => {
+            // Strudel event fields can vary by version; cover common names
+            const note = ev?.n ?? ev?.note ?? ev?.degree ?? null;
+            const sound = ev?.s ?? ev?.sound ?? ev?.sample ?? null;
+            const when = ev?.when ?? ev?.time ?? null;  // scheduler time
+            const dur = ev?.dur ?? ev?.duration ?? null;
+
+            // 1) Log every beat/event (optionally filter by sound)
+            if (!soundName || sound === soundName) {
+                console.log(`[beat] sound=${sound} note=${note} when=${when} dur=${dur}`, ev);
+            }
+
+            // 2) Custom hook if you want extra handling
+            if (typeof onEvent === 'function') onEvent({ ev, note, sound, when, dur });
+
+            return ev; // IMPORTANT: pass the event through unchanged
+        });
+    }
+
+    // A specific logger for your example: note==0 AND sound=='jazz'
+    function withJazzZeroLogger(pattern) {
+        return withBeatLogger(pattern, {
+            soundName: 'jazz',
+            onEvent: ({ note, sound, when }) => {
+                if (sound === 'jazz' && Number(note) === 0) {
+                    console.log(`[jazz-0] note=0 on 'jazz' at ${when}`);
+                }
+            }
+        });
+    }
+
+
+
+    const API_KEY = 'b4c325fb8aaa17dd292d1fafa18eba8c';
+    const CITY = 'Singapore'; // change if needed
+    const WEATHER_URL = `https://api.openweathermap.org/data/2.5/weather?q=${CITY}&appid=${API_KEY}`;
+
+    // const weatherPlayers = {
+    //     Clear: () => n('0 [2 <5 [[6],5]>] [4] 3*2').sound('jazz').log().play(),
+    //     Clouds: () => n('0 [2 2] [4 2] <3*2 [5 6, 2 2]>').sound('jazz').delay(.05).log().play(),
+    //     Drizzle: () => n('[[0 0] <0 1! 2 3>] [2 2 1 2] [4 2 1 2] [5 5, 3 6], <0 1 2 3>').sound('jazz').delay(.1).log().play(),
+    //     Rain: () => n("[[0 0] <0 1! 2 3>] [2 2 1 2] [4 2 1 2] [5 5 ~ 5, 3 6 3], <0 1 2 3>").sound("jazz").delay(.1).stack(sound("<[pink pink] ~ [pink pink] white>*8").lpf(1800)).log().play(),
+    //     Thunderstorm: () => n("[[0 0] <0 1! 2 3>] [2 6 1 2] [4 2 1 6] [5 5 ~ 5, 3 6 3], <0 1 2 3>").sound("jazz").delay(.1).stack(
+    //         sound("<bd*2 bd*4>, <white [pink ~ pink ~] brown [pink ~ pink brown6]>")
+    //     ).lpf(2800).log().play(),
+    //     Snow: () => n('[0 <0 3>] [1 2] [2] 0, <0 1 2 3>').sound('jazz').delay(0.6).gain(sine)
+    //         .lpf(800).stack(sound('<bd*2 bd*4>, <white pink brown pink> ~').vowel('<a e i o>')).log().play(),
+    //     Sand: () => n('[0 <0 1! 2 3>] [2 7 1 6] [4 6 1 2] 3*2, <0 1 2 3>').sound('glitch ')
+    //         .delay(.1).lpf('<1000 2000>').log().play()
+    // };
+
+    const manualWeatherOrder = ['Clear', 'Clouds', 'Drizzle', 'Rain', 'Thunderstorm', 'Snow', 'Sand'];
+
+    const BEAT_LOG_TOKEN = '[beat]';
+    const CLEAR_NOTE_TRIGGER = 'n:0 s:jazz';
+    const NOTE_ONE_TRIGGER = 's:glitch';
+    const NOTE_TWO_TRIGGER = 's:bass';
+    const NOTE_THREE_TRIGGER = 's:noise';
+    const NOTE_FOUR_TRIGGER = 'n:4 s:jazz';
+    const NOTE_FIVE_TRIGGER = 'n:5 s:jazz';
+    const NOTE_SIX_TRIGGER = 'n:6 s:jazz';
+    const NOTE_808_TRIGGER = 's:808bd';
+    const CLEAR_NOTE_BORDER_WEIGHT = 20;
+    const NOTE_ONE_CIRCLE_DIAMETER = 50;
+    const NOTE_ONE_BORDER_WEIGHT = 5;
+    const NOTE_TWO_DIAMOND_WIDTH = 30;
+    const NOTE_TWO_DIAMOND_HEIGHT = 90;
+    const NOTE_TWO_BORDER_WEIGHT = 20;
+    const NOTE_TWO_CORNER_RADIUS = 24;
+    const NOTE_TWO_ROTATION = Math.PI / 4;
+    const NOTE_TWO_BASE_VERTICES = [
+        { x: -NOTE_TWO_DIAMOND_WIDTH / 2, y: -NOTE_TWO_DIAMOND_HEIGHT / 2 },
+        { x: NOTE_TWO_DIAMOND_WIDTH / 2, y: -NOTE_TWO_DIAMOND_HEIGHT / 2 },
+        { x: NOTE_TWO_DIAMOND_WIDTH / 2, y: NOTE_TWO_DIAMOND_HEIGHT / 2 },
+        { x: -NOTE_TWO_DIAMOND_WIDTH / 2, y: NOTE_TWO_DIAMOND_HEIGHT / 2 }
+    ];
+    const NOTE_TWO_VERTICES = NOTE_TWO_BASE_VERTICES.map(({ x, y }) => {
+        const cosR = Math.cos(NOTE_TWO_ROTATION);
+        const sinR = Math.sin(NOTE_TWO_ROTATION);
+        return {
+            x: x * cosR - y * sinR,
+            y: x * sinR + y * cosR
+        };
+    });
+    const NOTE_THREE_BORDER_WEIGHT = 20;
+    const NOTE_THREE_SHAPE_LIFE = 150;
+    const NOTE_FOUR_BORDER_WEIGHT = 2;
+    const NOTE_FOUR_SHAPE_LIFE = 150;
+    const NOTE_FIVE_BORDER_WEIGHT = 2;
+    const NOTE_FIVE_SHAPE_LIFE = 150;
+    const NOTE_SIX_BORDER_WEIGHT = 2;
+    const NOTE_808_BORDER_WEIGHT = 8;
+    const LIFE_OF_SHAPES = 600;
+    const GRID_RIGHT_MARGIN = 0;
+    const LOG_SQUARE_INNER_MARGIN = 0;
+    const SHAPE_OVERSIZE_MULTIPLIER = 4.15;
+    const SHAPE_VERTEX_MARKER_SIZE = 30;
+    const SHAPE_PLACEMENT_MARGIN = 100;
+    const VERTEX_MARKER_COLOR = '#4B0082';
+    const SCALE_TIMINGS = {
+        appearGrow: 0.05,
+        appearSettle: 0.05,
+        disappearGrow: 0.05,
+        disappearShrink: 0.2
+    };
+    const NOTE_THREE_SCALE = 0.45; // 150% of the current scaled-down polygon size
+    const NOTE_THREE_BASE_VERTICES = [
+        { x: -83, y: -108 },
+        { x: -78, y: 140 },
+        { x: 70, y: 145 },
+        { x: -27, y: 83 }
+    ];
+    const NOTE_THREE_VERTICES = NOTE_THREE_BASE_VERTICES.map(({ x, y }) => ({
+        x: x * NOTE_THREE_SCALE,
+        y: y * NOTE_THREE_SCALE
+    }));
+    const NOTE_FOUR_VERTICES = [
+        { x: 27, y: 39 },
+        { x: 24, y: -95 },
+        { x: 47, y: -41 },
+        { x: 63, y: -73 },
+        { x: 73, y: -3 },
+        { x: 78, y: -28 },
+        { x: 124, y: 37 }
+    ];
+    const NOTE_FIVE_VERTICES = [
+        { x: -11, y: -55 },
+        { x: -60, y: 41 },
+        { x: 17, y: 88 },
+        { x: 41, y: 46 }
+    ];
+    const NOTE_SIX_VERTICES = [
+        { x: 34, y: -34 },
+        { x: 102, y: -24 },
+        { x: 26, y: 50 },
+        { x: 74, y: 67 }
+    ];
+    const CLEAR_NOTE_VERTICES = [
+        { x: -35, y: -5 },
+        { x: -40, y: 30 },
+        { x: 29, y: 30 },
+        { x: 54, y: -45 },
+        { x: -14, y: -2 },
+        { x: -9, y: -26 }
+    ];
+    const NOTE_808_VERTICES = [
+        { x: -40, y: -21 },
+        { x: -40, y: 30 },
+        { x: 29, y: 30 },
+        { x: 15, y: -11 },
+        { x: -10, y: 5 }
+    ];
+    const NOTE_TWO_BASE_SIZE = Math.max(NOTE_TWO_DIAMOND_WIDTH, NOTE_TWO_DIAMOND_HEIGHT);
+    const NOTE_THREE_BOUND_SIZE = getPolygonBoundSize(NOTE_THREE_VERTICES);
+    const NOTE_FOUR_BOUND_SIZE = getPolygonBoundSize(NOTE_FOUR_VERTICES);
+    const CLEAR_NOTE_BOUND_SIZE = getPolygonBoundSize(CLEAR_NOTE_VERTICES);
+    const NOTE_FIVE_BOUND_SIZE = getPolygonBoundSize(NOTE_FIVE_VERTICES);
+    const NOTE_SIX_BOUND_SIZE = getPolygonBoundSize(NOTE_SIX_VERTICES);
+    const NOTE_808_BOUND_SIZE = getPolygonBoundSize(NOTE_808_VERTICES);
+    const TEMP_DOT_DIAMETER = 28;
+    const TEMP_DOT_SPACING = 28;
+    const TEMP_LABEL_FONT_SCALE = 2;
+    const TEMP_LABEL_FONT_MIN = 16;
+    const CLOUD_LABEL_TEXT = 'CLOUD';
+    const CLOUD_TEXT_HEIGHT_FACTOR = 1;
+    const PRESSURE_LABEL_TEXT = 'PRESSURE';
+    const PRESSURE_TEXT_HEIGHT_FACTOR = 1;
+    const PRESSURE_MIN_WIDTH_FACTOR = 0.35;
+    const PRESSURE_MAX_WIDTH_FACTOR = 1;
+    const PRESSURE_NUMBER_SIZE_FACTOR = 0.28;
+    const PRESSURE_MIN_HPA = 900;
+    const PRESSURE_MAX_HPA = 1050;
+    const WIND_LABEL_TEXT = 'WIND!!!';
+    const WIND_TEXT_HEIGHT_FACTOR = 1;
+    const WIND_WIDTH_SQUISH_FACTOR = 0.7;
+    const MAX_COMPASS_WIND_KNOTS = 40;
+    const clearNoteShapes = [];
+    const noteOneCircles = [];
+    const noteTwoDiamonds = [];
+    const noteThreeShapes = [];
+    const noteFourShapes = [];
+    const noteFiveShapes = [];
+    const noteSixShapes = [];
+    const note808Shapes = [];
+    const SHAPE_COLLECTIONS = [clearNoteShapes, noteOneCircles, noteTwoDiamonds, noteThreeShapes, noteFourShapes, noteFiveShapes, noteSixShapes, note808Shapes];
+    const gridLayoutState = {
+        currentColumn: 0,
+        currentRowSlot: 0,
+        totalRowsInitialized: 0,
+        nextRowToClear: 0,
+        config: null
+    };
+    const originalConsoleLog = console.log.bind(console);
+
+
+
+
+
+
+    console.log = (...args) => {
+        originalConsoleLog(...args);
+        const serialized = args.map(arg => {
+            if (typeof arg === 'string') {
+                return arg;
+            }
+            try {
+                return JSON.stringify(arg);
+            } catch (err) {
+                return String(arg);
+            }
+        }).join(' ');
+        let shapeTriggered = false;
+        if (serialized.includes(CLEAR_NOTE_TRIGGER)) {
+            enqueueClearNoteShape();
+            shapeTriggered = true;
+        }
+        if (serialized.includes(NOTE_ONE_TRIGGER)) {
+            enqueueNoteOneCircle();
+            shapeTriggered = true;
+        }
+        if (serialized.includes(NOTE_TWO_TRIGGER)) {
+            enqueueNoteTwoDiamond();
+            shapeTriggered = true;
+        }
+        if (serialized.includes(NOTE_THREE_TRIGGER)) {
+            enqueueNoteThreeShape();
+            shapeTriggered = true;
+        }
+        if (serialized.includes(NOTE_FOUR_TRIGGER)) {
+            enqueueNoteFourShape();
+            shapeTriggered = true;
+        }
+        if (serialized.includes(NOTE_FIVE_TRIGGER)) {
+            enqueueNoteFiveShape();
+            shapeTriggered = true;
+        }
+        if (serialized.includes(NOTE_SIX_TRIGGER)) {
+            enqueueNoteSixShape();
+            shapeTriggered = true;
+        }
+        if (serialized.includes(NOTE_808_TRIGGER)) {
+            enqueueNote808Shape();
+            shapeTriggered = true;
+        }
+        if (!shapeTriggered && serialized.includes(BEAT_LOG_TOKEN)) {
+            enqueueGridGap();
+        }
+    };
+
+    function enqueueClearNoteShape() {
+        const { x, y, rowIndex, columnIndex } = resolveSequentialPosition();
+        clearNoteShapes.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES,
+            _gridRow: rowIndex,
+            _gridColumn: columnIndex
+        });
+    }
+
+    function enqueueNoteOneCircle() {
+        const { x, y, rowIndex, columnIndex } = resolveSequentialPosition();
+        noteOneCircles.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES,
+            _gridRow: rowIndex,
+            _gridColumn: columnIndex
+        });
+    }
+
+    function enqueueNoteTwoDiamond() {
+        const { x, y, rowIndex, columnIndex } = resolveSequentialPosition();
+        noteTwoDiamonds.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES,
+            _gridRow: rowIndex,
+            _gridColumn: columnIndex
+        });
+    }
+
+    function enqueueNoteThreeShape() {
+        const { x, y, rowIndex, columnIndex } = resolveSequentialPosition();
+        noteThreeShapes.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES,
+            _gridRow: rowIndex,
+            _gridColumn: columnIndex
+        });
+    }
+
+    function enqueueNoteFourShape() {
+        const { x, y, rowIndex, columnIndex } = resolveSequentialPosition();
+        noteFourShapes.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES,
+            _gridRow: rowIndex,
+            _gridColumn: columnIndex
+        });
+    }
+
+    function enqueueNoteFiveShape() {
+        const { x, y, rowIndex, columnIndex } = resolveSequentialPosition();
+        noteFiveShapes.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES,
+            _gridRow: rowIndex,
+            _gridColumn: columnIndex
+        });
+    }
+
+    function enqueueNoteSixShape() {
+        const { x, y, rowIndex, columnIndex } = resolveSequentialPosition();
+        noteSixShapes.push({
+            x,
+            y,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES,
+            _gridRow: rowIndex,
+            _gridColumn: columnIndex
+        });
+    }
+
+    function enqueueNote808Shape() {
+        const { x, y, rowIndex, columnIndex } = resolveSequentialPosition();
+        note808Shapes.push({
+            x,
+            y,
+            _gridRow: rowIndex,
+            _gridColumn: columnIndex,
+            life: LIFE_OF_SHAPES,
+            maxLife: LIFE_OF_SHAPES
+        });
+    }
+
+    function enqueueGridGap() {
+        const config = ensureGridConfig();
+        if (!config) return;
+        resolveSequentialPosition();
+    }
+
+    function getCanvasBounds() {
+        const w = (typeof width === 'number' && width > 0) ? width : window.innerWidth;
+        const h = (typeof height === 'number' && height > 0) ? height : window.innerHeight;
+        return { w, h };
+    }
+
+    function randomInRange(min, max) {
+        const safeMin = Number.isFinite(min) ? min : 0;
+        const safeMax = Number.isFinite(max) ? max : safeMin;
+        if (safeMax <= safeMin) return safeMin;
+        return safeMin + Math.random() * (safeMax - safeMin);
+    }
+
+    function resolveSequentialPosition() {
+        const config = ensureGridConfig();
+        const { w, h } = getCanvasBounds();
+        const margin = Math.max(0, SHAPE_PLACEMENT_MARGIN || 0);
+        const defaultMinX = Math.min(w, Math.max(0, w * 0.25)) + margin;
+        const defaultMaxX = w - margin;
+        const defaultMinY = margin;
+        const defaultMaxY = h - margin;
+
+        const totalWidth = config ? config.columnSpacing * config.maxColumns : null;
+        const totalHeight = config ? config.rowSpacing * config.maxRows : null;
+        let minX = config ? config.gridLeft + margin : defaultMinX;
+        let maxX = config && Number.isFinite(totalWidth) ? config.gridLeft + totalWidth - margin : defaultMaxX;
+        let minY = config ? config.gridTop + margin : defaultMinY;
+        let maxY = config && Number.isFinite(totalHeight) ? config.gridTop + totalHeight - margin : defaultMaxY;
+
+        const ensureRange = (minVal, maxVal, fallbackMin, fallbackMax, spanFallback) => {
+            if (!Number.isFinite(minVal) || !Number.isFinite(maxVal) || maxVal - minVal < 1) {
+                return [fallbackMin, fallbackMax - (fallbackMin >= fallbackMax ? spanFallback : 0)];
+            }
+            return [minVal, maxVal];
+        };
+
+        const fallbackSpanX = Math.max(1, w - 2 * margin);
+        const fallbackSpanY = Math.max(1, h - 2 * margin);
+        [minX, maxX] = ensureRange(minX, maxX, margin, margin + fallbackSpanX, fallbackSpanX);
+        [minY, maxY] = ensureRange(minY, maxY, margin, margin + fallbackSpanY, fallbackSpanY);
+
+        const x = randomInRange(minX, maxX);
+        const y = randomInRange(minY, maxY);
+        return { x, y, rowIndex: -1, columnIndex: -1 };
+    }
+
+    function drawVertexMarkers(vertices, originX, originY, scaleFactor = 1) {
+        if (!Array.isArray(vertices) || !vertices.length) return;
+        const size = SHAPE_VERTEX_MARKER_SIZE;
+        const half = size / 2;
+        const layer = indigo;
+        const positions = vertices.map(({ x, y }) => ({
+            x: originX + (Number(x) || 0) * scaleFactor,
+            y: originY + (Number(y) || 0) * scaleFactor
+        }));
+        for (const { x, y } of positions) {
+            if (layer) {
+                layer.push();
+                layer.noStroke();
+                layer.fill(255);
+                layer.rect(x - half, y - half, size, size);
+                layer.pop();
+            } else {
+                push();
+                noStroke();
+                fill(VERTEX_MARKER_COLOR);
+                rect(x - half, y - half, size, size);
+                pop();
+            }
+        }
+    }
+
+    function advanceGridRow(config) {
+        if (gridLayoutState.totalRowsInitialized < config.maxRows) {
+            gridLayoutState.currentRowSlot = gridLayoutState.totalRowsInitialized;
+            gridLayoutState.totalRowsInitialized += 1;
+            return;
+        }
+        const rowToReuse = gridLayoutState.nextRowToClear % config.maxRows;
+        clearRow(rowToReuse);
+        gridLayoutState.currentRowSlot = rowToReuse;
+        gridLayoutState.nextRowToClear = (gridLayoutState.nextRowToClear + 1) % config.maxRows;
+    }
+
+    function ensureGridConfig() {
+        const config = getGridConfig();
+        const prev = gridLayoutState.config;
+        if (
+            !prev ||
+            prev.startX !== config.startX ||
+            prev.startY !== config.startY ||
+            prev.maxColumns !== config.maxColumns ||
+            prev.maxRows !== config.maxRows ||
+            prev.columnSpacing !== config.columnSpacing ||
+            prev.rowSpacing !== config.rowSpacing ||
+            prev.gridLeft !== config.gridLeft ||
+            prev.gridTop !== config.gridTop ||
+            prev.cellSize !== config.cellSize ||
+            prev.cellInnerSize !== config.cellInnerSize
+        ) {
+            if (prev && prev.maxRows > config.maxRows) {
+                for (let row = config.maxRows; row < prev.maxRows; row++) {
+                    clearRow(row);
+                }
+            }
+            gridLayoutState.config = config;
+            const safeMaxColumns = Math.max(1, config.maxColumns);
+            const safeMaxRows = Math.max(1, config.maxRows);
+            gridLayoutState.currentColumn = Math.min(gridLayoutState.currentColumn, Math.max(0, safeMaxColumns - 1));
+            gridLayoutState.currentRowSlot = Math.min(gridLayoutState.currentRowSlot, Math.max(0, safeMaxRows - 1));
+            gridLayoutState.totalRowsInitialized = Math.min(Math.max(gridLayoutState.totalRowsInitialized, 0), safeMaxRows);
+            gridLayoutState.nextRowToClear = gridLayoutState.nextRowToClear % safeMaxRows;
+            if (gridLayoutState.totalRowsInitialized === 0 && safeMaxRows > 0) {
+                gridLayoutState.totalRowsInitialized = 1;
+                gridLayoutState.currentRowSlot = 0;
+            }
+        }
+        return gridLayoutState.config;
+    }
+
+    function getGridConfig() {
+        const { w, h } = getCanvasBounds();
+        const gridStartX = Math.min(w, Math.max(0, h / 4));
+        const maxRows = Math.max(1, Math.floor(h / 50));
+        const cellSize = h / maxRows;
+        const columnSpacing = cellSize;
+        const rowSpacing = cellSize;
+        const availableWidth = Math.max(0, w - gridStartX - GRID_RIGHT_MARGIN);
+        const maxColumns = Math.max(1, Math.floor(availableWidth / columnSpacing));
+        const totalGridWidth = columnSpacing * maxColumns;
+        const maxLeft = Math.max(0, w - totalGridWidth);
+        const gridLeft = Math.min(gridStartX, maxLeft);
+        const gridTop = 0;
+        const startX = gridLeft + columnSpacing / 2;
+        const startY = gridTop + rowSpacing / 2;
+        const cellInnerSize = Math.max(0, cellSize - LOG_SQUARE_INNER_MARGIN * 2);
+        return {
+            startX,
+            startY,
+            columnSpacing,
+            rowSpacing,
+            maxColumns,
+            maxRows,
+            gridLeft,
+            gridTop,
+            cellSize,
+            cellInnerSize
+        };
+    }
+
+    function clearRow(rowSlot) {
+        if (!Number.isFinite(rowSlot)) return;
+        for (const collection of SHAPE_COLLECTIONS) {
+            for (let i = collection.length - 1; i >= 0; i--) {
+                const item = collection[i];
+                if (item && item._gridRow === rowSlot) {
+                    collection.splice(i, 1);
+                }
+            }
+        }
+    }
+
+    function getPolygonBoundSize(vertices) {
+        if (!Array.isArray(vertices) || !vertices.length) return 0;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (const vertex of vertices) {
+            if (!vertex) continue;
+            const vx = Number(vertex.x) || 0;
+            const vy = Number(vertex.y) || 0;
+            if (vx < minX) minX = vx;
+            if (vx > maxX) maxX = vx;
+            if (vy < minY) minY = vy;
+            if (vy > maxY) maxY = vy;
+        }
+        const width = maxX - minX;
+        const height = maxY - minY;
+        return Math.max(width, height);
+    }
+
+    function getCellScaleLimiter(config, baseSize) {
+        if (!config || !Number.isFinite(config.cellInnerSize) || config.cellInnerSize <= 0) {
+            return 1;
+        }
+        if (!Number.isFinite(baseSize) || baseSize <= 0) {
+            return 1;
+        }
+        return Math.min(1, config.cellInnerSize / baseSize);
+    }
+
+    function lerpValue(start, end, t) {
+        return start + (end - start) * t;
+    }
+
+    function easeInOut(t) {
+        const clamped = Math.min(Math.max(t, 0), 1);
+        return 0.5 - 0.5 * Math.cos(Math.PI * clamped);
+    }
+
+    function getLifecycleScale(life, maxLife = LIFE_OF_SHAPES) {
+        const safeMax = Math.max(1, maxLife || LIFE_OF_SHAPES);
+        const clampedLife = Math.max(0, Math.min(life, safeMax));
+        const progress = 1 - clampedLife / safeMax;
+        const appearGrowDur = Math.max(0, SCALE_TIMINGS.appearGrow ?? 0);
+        const appearSettleDur = Math.max(0, SCALE_TIMINGS.appearSettle ?? 0);
+        const disappearGrowDur = Math.max(0, SCALE_TIMINGS.disappearGrow ?? 0);
+        const disappearShrinkDur = Math.max(0, SCALE_TIMINGS.disappearShrink ?? 0);
+        const appearGrowEnd = Math.min(1, appearGrowDur);
+        const appearSettleEnd = Math.min(1, appearGrowEnd + appearSettleDur);
+        const shrinkStart = Math.max(appearSettleEnd, 1 - disappearShrinkDur);
+        const disappearGrowStart = Math.max(appearSettleEnd, shrinkStart - disappearGrowDur);
+        const clamp01 = v => Math.max(0, Math.min(1, v));
+        const easedLerp = (from, to, start, end) => {
+            if (end <= start) return to;
+            const localT = clamp01((progress - start) / (end - start));
+            return lerpValue(from, to, easeInOut(localT));
+        };
+
+        if (progress <= 0) return 0;
+        if (progress >= 1) return 0;
+
+        if (appearGrowEnd > 0 && progress < appearGrowEnd) {
+            return easedLerp(0, 1.1, 0, appearGrowEnd);
+        }
+        if (appearSettleEnd > appearGrowEnd && progress < appearSettleEnd) {
+            return easedLerp(1.1, 1, appearGrowEnd, appearSettleEnd);
+        }
+        if (progress < disappearGrowStart) {
+            return 1;
+        }
+        if (shrinkStart > disappearGrowStart && progress < shrinkStart) {
+            return easedLerp(1, 1.1, disappearGrowStart, shrinkStart);
+        }
+        if (shrinkStart < 1) {
+            return easedLerp(1.1, 0, shrinkStart, 1);
+        }
+        return 0;
+    }
+
+
+    let baseFont = null;
+    let currentMain = 'loading…';
+    let currentCloudCover = null;
+    let currentTempC = null;
+    let currentPlayer = null;
+    let currentPressure = null;
+    let currentWindKnots = null;
+    let currentWindDirectionDeg = null;
+    let playerRequestId = 0;
+    let isCloudPatternCyclerActive = false;
+    let cloudPatternCyclerIndex = 0;
+    let cloudPatternCyclerPreviousValue = null;
+    let cloudPatternCyclerHasPrevious = false;
+    let isTempPatternCyclerActive = false;
+    let tempPatternCyclerIndex = 0;
+    let tempPatternCyclerPreviousValue = null;
+    let tempPatternCyclerHasPrevious = false;
+    let isPressurePatternCyclerActive = false;
+    let pressurePatternCyclerIndex = 0;
+    let pressurePatternCyclerPreviousValue = null;
+    let pressurePatternCyclerHasPrevious = false;
+    let isWindPatternCyclerActive = false;
+    let windPatternCyclerIndex = 0;
+    let windPatternCyclerPreviousValue = null;
+    let windPatternCyclerHasPrevious = false;
+
+    //riso stuffz
+    let blue, red, yellow;
+    let orange, green, purple, pink;
+    let lightpink, mist, indigo;
+
+
+    // --- Cloud coverage → sound pattern --------------------------------------
+    // cloudPercent is OpenWeather's data.clouds.all (0–100)
+    const CLOUD_COVERAGE_PATTERN_PRESETS = [
+        { label: 'Sky obscured', percent: null },
+        { label: 'No clouds', percent: 0 },
+        { label: '1-10% cover', percent: 5 },
+        { label: '11-30% cover', percent: 20 },
+        { label: '31-60% cover', percent: 45 },
+        { label: '61-94% cover', percent: 80 },
+        { label: '95-100% cover', percent: 100 }
+    ];
+    const TEMPERATURE_PATTERN_PRESETS = [
+        { label: 'No temp data', tempC: null },
+        { label: '≈ -5°C base', tempC: -5 },
+        { label: '≈ 0°C base', tempC: 0 },
+        { label: '≈ 5°C base', tempC: 5 },
+        { label: '≈ 10°C base', tempC: 10 },
+        { label: '≈ 15°C base', tempC: 15 },
+        { label: '≈ 20°C base', tempC: 20 },
+        { label: '≈ 25°C base', tempC: 25 }
+    ];
+    const PRESSURE_PATTERN_PRESETS = [
+        { label: 'No pressure data', pressure: null },
+        { label: '≤ 995 hPa', pressure: 990 },
+        { label: '996-1010 hPa', pressure: 1005 },
+        { label: '1011-1020 hPa', pressure: 1015 },
+        { label: '1021-1030 hPa', pressure: 1025 },
+        { label: '≥ 1031 hPa', pressure: 1035 }
+    ];
+    const WIND_PATTERN_PRESETS = [
+        { label: 'No wind data', windKnots: null },
+        { label: 'Calm (0-3 kt)', windKnots: 2 },
+        { label: 'Breeze (4-10 kt)', windKnots: 8 },
+        { label: 'Gusty (11-18 kt)', windKnots: 15 },
+        { label: 'Strong (19-30 kt)', windKnots: 25 },
+        { label: 'Stormy (>30 kt)', windKnots: 40 }
+    ];
+
+    function getCloudCoverageSoundPattern(cloudPercent) {
+        // If we don't have a number, treat as "Sky Obscured"
+        if (typeof cloudPercent !== 'number') {
+            // Sky Obscured → fog, dark, hum
+            return '<noise>';
+        }
+
+        // No Clouds (0%)
+        if (cloudPercent === 0) {
+            // No Clouds → pad, soft, glitch (very low density)
+            return '<glitch>';
+        }
+
+        // 1/10 (~1–10%)
+        if (cloudPercent > 0 && cloudPercent <= 10) {
+            // Almost clear → glass, bling
+            return '<808bd>';
+        }
+
+        // 1/4 (~11–30%)
+        if (cloudPercent <= 30) {
+            // Few clouds → perc (soft)
+            return '<noise , 808bd>';
+        }
+
+        // 1/2 (~31–60%)
+        if (cloudPercent <= 60) {
+            // Scattered clouds → perc, hat
+            return '<noise jazz 808bd>';
+        }
+
+        // 3/4 (~61–94%)
+        if (cloudPercent <= 94) {
+            // Mostly cloudy → noise, wash
+            return 'noise glitch jazz <808bd jazz 808bd> ';
+        }
+
+        // Completely Overcast (95–100%)
+        // Full cover → drone, hiss, wash
+        return '<noise, brown, glitch, <jazz 808bd>>';
+    }
+
+    // Little helper that actually plays the pattern
+    function playCloudCoveragePattern(cloudPercent) {
+        const soundPattern = getCloudCoverageSoundPattern(cloudPercent);
+
+        console.log('[clouds]', cloudPercent, '% → sound', soundPattern);
+
+        // Basic pattern: n('0 1 0 1').sound('[based on cloud coverage]').log().play()
+        return n('0 1 0 1')
+            .sound(soundPattern)
+            .log()
+            .play();
+    }
+
+    // --- Barometric Pressure → Density / Activity skeleton --------------------
+    // Returns a pattern skeleton using indices 0–3 (for the 4 temp-based notes)
+    // and '~' for rests.
+
+    function getPressureDensitySkeleton(pressure) {
+        if (typeof pressure !== 'number') {
+            // neutral default
+            return '0 ~ 1 ~ 2 ~ 3 ~';
+        }
+
+        if (pressure <= 995) {
+            // unstable / stormy → dense, fast sequences
+            return '0 1 2 3 0 1 2 3';
+        }
+
+        if (pressure <= 1010) {
+            // low-ish → medium density
+            return '0 1 2 3 0 ~ 2 ~';
+        }
+
+        if (pressure <= 1020) {
+            // normal → neutral
+            return '0 ~ 1 ~ 2 ~ 3 ~';
+        }
+
+        if (pressure <= 1030) {
+            // high → sparse, open patterns
+            return '0 ~ ~ 1 ~ ~ 2 ~';
+        }
+
+        // ≥ 1031: very high → very sparse & minimal
+        return '0 ~ ~ ~ 1 ~ ~ ~';
+    }
+
+    // --- Wind Speed → Rhythm Complexity (playback speed factor) ---------------
+    // windKnots is in knots
+
+    function getWindSpeedFactor(windKnots) {
+        if (typeof windKnots !== 'number') return 1;
+
+        if (windKnots <= 3) return 1; // simple quarter notes
+        if (windKnots <= 10) return 2; // add 8th notes (twice as fast)
+        if (windKnots <= 18) return 3; // more subdivisions / syncopation feel
+        if (windKnots <= 30) return 4; // dense, polyrhythmic feel
+        return 6;                      // chaotic / stormy
+    }
+
+    // degreesStr is like "3 4 5 6"
+    // skeleton is like "0 ~ 1 ~ 2 ~ 3 ~"
+    function buildDegreePatternFromSkeleton(degreesStr, skeleton) {
+        const degs = (degreesStr || '').trim().split(/\s+/).filter(Boolean);
+        if (!degs.length) return '0 ~ 1 ~ 2 ~';
+
+        const tokens = (skeleton || '').trim().split(/\s+/).filter(Boolean);
+        const out = tokens.map(tok => {
+            if (tok === '~') return '~';
+            if (/^[0-3]$/.test(tok)) {
+                const idx = parseInt(tok, 10);
+                const mapped = degs[idx % degs.length];
+                return (mapped ?? degs[0] ?? '0');
+            }
+            // fallback: just pass through
+            return tok;
+        });
+
+        return out.join(' ');
+    }
+
+
+
+
+    // --- Temperature → Notes / Pitch Set --------------------------------------
+    // tempC is temperature in Celsius
+
+    function getTemperatureDegrees(tempC) {
+        // Fallback
+        if (typeof tempC !== 'number') {
+            return '0 1 2 3';
+        }
+
+        // Map temperature to a base degree.
+        // Every 5°C steps we move the base up a bit (wrapped into a 0–6 range).
+        const base = ((Math.floor((tempC + 40) / 5)) % 7 + 7) % 7; // safe modulo
+
+        const d0 = base;
+        const d1 = base + 1;
+        const d2 = base + 2;
+        const d3 = base + 3;
+
+        // Return a string like '0 1 2 3'
+        return `${d0} ${d1} ${d2} ${d3}`;
+    }
+
+    function playTemperaturePattern(tempC, pressure, windKnots) {
+        const degreesStr = getTemperatureDegrees(tempC);          // temp → base degrees
+        const skeleton = getPressureDensitySkeleton(pressure);    // pressure → density skeleton
+        const patternDegrees = buildDegreePatternFromSkeleton(
+            degreesStr,
+            skeleton
+        );
+        const speedFactor = getWindSpeedFactor(windKnots);        // wind → rhythmic speed
+
+        console.log(
+            '[temp-pattern]',
+            'tempC:', tempC,
+            'degrees:', degreesStr,
+            'pressure:', pressure,
+            'skeleton:', skeleton,
+            'windKnots:', windKnots,
+            'speedFactor:', speedFactor,
+            'finalPattern:', patternDegrees
+        );
+
+        // return n(patternDegrees)   // e.g. "3 ~ 4 ~ 5 ~ 6 ~"
+        //     .sound('jungbass')         // bass, as requested
+        //     .fast(speedFactor)     // wind-controlled complexity
+        //     .log()
+        //     .play();
+    }
+
+
+
+
+    function formatCloudPercent(percent) {
+        if (typeof percent !== 'number') {
+            return 'no data';
+        }
+        return `${percent}%`;
+    }
+
+    function findPresetIndexForPercent(percent) {
+        const targetPattern = getCloudCoverageSoundPattern(percent);
+        const matchIndex = CLOUD_COVERAGE_PATTERN_PRESETS.findIndex(preset => {
+            return getCloudCoverageSoundPattern(preset.percent) === targetPattern;
+        });
+        return matchIndex >= 0 ? matchIndex : 0;
+    }
+
+    function formatTemperature(tempC) {
+        if (typeof tempC !== 'number') {
+            return 'no data';
+        }
+        return `${tempC.toFixed(1)}°C`;
+    }
+
+    function findPresetIndexForTemp(tempC) {
+        if (typeof tempC !== 'number') return 0;
+        const targetDegrees = getTemperatureDegrees(tempC);
+        const index = TEMPERATURE_PATTERN_PRESETS.findIndex(preset => {
+            if (typeof preset.tempC !== 'number') return false;
+            return getTemperatureDegrees(preset.tempC) === targetDegrees;
+        });
+        return index >= 0 ? index : 1;
+    }
+
+    function formatPressure(pressure) {
+        if (typeof pressure !== 'number') {
+            return 'no data';
+        }
+        return `${Math.round(pressure)} hPa`;
+    }
+
+    function findPresetIndexForPressure(pressure) {
+        if (typeof pressure !== 'number') return 0;
+        const targetSkeleton = getPressureDensitySkeleton(pressure);
+        const index = PRESSURE_PATTERN_PRESETS.findIndex(preset => {
+            if (typeof preset.pressure !== 'number') return false;
+            return getPressureDensitySkeleton(preset.pressure) === targetSkeleton;
+        });
+        return index >= 0 ? index : 1;
+    }
+
+    function formatWindKnots(windKnots) {
+        if (typeof windKnots !== 'number') {
+            return 'no data';
+        }
+        return `${windKnots.toFixed(1)} kn`;
+    }
+
+    function findPresetIndexForWind(windKnots) {
+        if (typeof windKnots !== 'number') return 0;
+        const targetFactor = getWindSpeedFactor(windKnots);
+        const index = WIND_PATTERN_PRESETS.findIndex(preset => {
+            if (typeof preset.windKnots !== 'number') return false;
+            return getWindSpeedFactor(preset.windKnots) === targetFactor;
+        });
+        return index >= 0 ? index : 1;
+    }
+
+    function enableCloudPatternCycler() {
+        if (isCloudPatternCyclerActive) return;
+        disableOtherCyclers('cloud');
+        isCloudPatternCyclerActive = true;
+        cloudPatternCyclerPreviousValue = currentCloudCover;
+        cloudPatternCyclerHasPrevious = true;
+        cloudPatternCyclerIndex = findPresetIndexForPercent(currentCloudCover);
+        console.log(
+            `[cloud-cycle] Enabled. Use Left/Right to step through ${CLOUD_COVERAGE_PATTERN_PRESETS.length} presets. Press "c" again to exit.`
+        );
+        applyCloudPatternCyclerState();
+    }
+
+    function disableCloudPatternCycler(options = {}) {
+        const { silent = false } = options;
+        if (!isCloudPatternCyclerActive) return;
+        isCloudPatternCyclerActive = false;
+        if (cloudPatternCyclerHasPrevious) {
+            currentCloudCover = cloudPatternCyclerPreviousValue;
+        }
+        cloudPatternCyclerHasPrevious = false;
+        cloudPatternCyclerPreviousValue = null;
+        if (!silent) {
+            console.log('[cloud-cycle] Disabled. Restored cover to', formatCloudPercent(currentCloudCover));
+        }
+        playCloudCoveragePattern(currentCloudCover);
+    }
+
+    function applyCloudPatternCyclerState() {
+        if (!isCloudPatternCyclerActive) return;
+        const preset = CLOUD_COVERAGE_PATTERN_PRESETS[cloudPatternCyclerIndex];
+        currentCloudCover = preset.percent;
+        const pattern = getCloudCoverageSoundPattern(currentCloudCover);
+        console.log(
+            `[cloud-cycle] ${preset.label} (${formatCloudPercent(preset.percent)}) → ${pattern}`
+        );
+        playCloudCoveragePattern(currentCloudCover);
+    }
+
+    function stepCloudPatternCycler(direction) {
+        if (!isCloudPatternCyclerActive) return;
+        const total = CLOUD_COVERAGE_PATTERN_PRESETS.length;
+        cloudPatternCyclerIndex = (cloudPatternCyclerIndex + direction + total) % total;
+        applyCloudPatternCyclerState();
+    }
+
+    function enableTempPatternCycler() {
+        if (isTempPatternCyclerActive) return;
+        disableOtherCyclers('temp');
+        isTempPatternCyclerActive = true;
+        tempPatternCyclerPreviousValue = currentTempC;
+        tempPatternCyclerHasPrevious = true;
+        tempPatternCyclerIndex = findPresetIndexForTemp(currentTempC);
+        console.log(
+            `[temp-cycle] Enabled. Use Left/Right to step through ${TEMPERATURE_PATTERN_PRESETS.length} presets. Press "t" again to exit.`
+        );
+        applyTempPatternCyclerState();
+    }
+
+    function disableTempPatternCycler(options = {}) {
+        const { silent = false } = options;
+        if (!isTempPatternCyclerActive) return;
+        isTempPatternCyclerActive = false;
+        if (tempPatternCyclerHasPrevious) {
+            currentTempC = tempPatternCyclerPreviousValue;
+        }
+        tempPatternCyclerHasPrevious = false;
+        tempPatternCyclerPreviousValue = null;
+        if (!silent) {
+            console.log('[temp-cycle] Disabled. Restored temp to', formatTemperature(currentTempC));
+        }
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function applyTempPatternCyclerState() {
+        if (!isTempPatternCyclerActive) return;
+        const preset = TEMPERATURE_PATTERN_PRESETS[tempPatternCyclerIndex];
+        currentTempC = preset.tempC;
+        console.log(
+            `[temp-cycle] ${preset.label} (${formatTemperature(preset.tempC)})`
+        );
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function stepTempPatternCycler(direction) {
+        if (!isTempPatternCyclerActive) return;
+        const total = TEMPERATURE_PATTERN_PRESETS.length;
+        tempPatternCyclerIndex = (tempPatternCyclerIndex + direction + total) % total;
+        applyTempPatternCyclerState();
+    }
+
+    function enablePressurePatternCycler() {
+        if (isPressurePatternCyclerActive) return;
+        disableOtherCyclers('pressure');
+        isPressurePatternCyclerActive = true;
+        pressurePatternCyclerPreviousValue = currentPressure;
+        pressurePatternCyclerHasPrevious = true;
+        pressurePatternCyclerIndex = findPresetIndexForPressure(currentPressure);
+        console.log(
+            `[pressure-cycle] Enabled. Use Left/Right to step through ${PRESSURE_PATTERN_PRESETS.length} presets. Press "p" again to exit.`
+        );
+        applyPressurePatternCyclerState();
+    }
+
+    function disablePressurePatternCycler(options = {}) {
+        const { silent = false } = options;
+        if (!isPressurePatternCyclerActive) return;
+        isPressurePatternCyclerActive = false;
+        if (pressurePatternCyclerHasPrevious) {
+            currentPressure = pressurePatternCyclerPreviousValue;
+        }
+        pressurePatternCyclerHasPrevious = false;
+        pressurePatternCyclerPreviousValue = null;
+        if (!silent) {
+            console.log('[pressure-cycle] Disabled. Restored pressure to', formatPressure(currentPressure));
+        }
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function applyPressurePatternCyclerState() {
+        if (!isPressurePatternCyclerActive) return;
+        const preset = PRESSURE_PATTERN_PRESETS[pressurePatternCyclerIndex];
+        currentPressure = preset.pressure;
+        const skeleton = getPressureDensitySkeleton(currentPressure);
+        console.log(
+            `[pressure-cycle] ${preset.label} (${formatPressure(preset.pressure)}) → ${skeleton}`
+        );
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function stepPressurePatternCycler(direction) {
+        if (!isPressurePatternCyclerActive) return;
+        const total = PRESSURE_PATTERN_PRESETS.length;
+        pressurePatternCyclerIndex = (pressurePatternCyclerIndex + direction + total) % total;
+        applyPressurePatternCyclerState();
+    }
+
+    function enableWindPatternCycler() {
+        if (isWindPatternCyclerActive) return;
+        disableOtherCyclers('wind');
+        isWindPatternCyclerActive = true;
+        windPatternCyclerPreviousValue = currentWindKnots;
+        windPatternCyclerHasPrevious = true;
+        windPatternCyclerIndex = findPresetIndexForWind(currentWindKnots);
+        console.log(
+            `[wind-cycle] Enabled. Use Left/Right to step through ${WIND_PATTERN_PRESETS.length} presets. Press "w" again to exit.`
+        );
+        applyWindPatternCyclerState();
+    }
+
+    function disableWindPatternCycler(options = {}) {
+        const { silent = false } = options;
+        if (!isWindPatternCyclerActive) return;
+        isWindPatternCyclerActive = false;
+        if (windPatternCyclerHasPrevious) {
+            currentWindKnots = windPatternCyclerPreviousValue;
+        }
+        windPatternCyclerHasPrevious = false;
+        windPatternCyclerPreviousValue = null;
+        if (!silent) {
+            console.log('[wind-cycle] Disabled. Restored wind to', formatWindKnots(currentWindKnots));
+        }
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function applyWindPatternCyclerState() {
+        if (!isWindPatternCyclerActive) return;
+        const preset = WIND_PATTERN_PRESETS[windPatternCyclerIndex];
+        currentWindKnots = preset.windKnots;
+        const factor = getWindSpeedFactor(currentWindKnots);
+        console.log(
+            `[wind-cycle] ${preset.label} (${formatWindKnots(preset.windKnots)}) → speed x${factor}`
+        );
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+    function stepWindPatternCycler(direction) {
+        if (!isWindPatternCyclerActive) return;
+        const total = WIND_PATTERN_PRESETS.length;
+        windPatternCyclerIndex = (windPatternCyclerIndex + direction + total) % total;
+        applyWindPatternCyclerState();
+    }
+
+    function disableOtherCyclers(exceptType) {
+        if (exceptType !== 'cloud' && isCloudPatternCyclerActive) {
+            disableCloudPatternCycler({ silent: true });
+        }
+        if (exceptType !== 'temp' && isTempPatternCyclerActive) {
+            disableTempPatternCycler({ silent: true });
+        }
+        if (exceptType !== 'pressure' && isPressurePatternCyclerActive) {
+            disablePressurePatternCycler({ silent: true });
+        }
+        if (exceptType !== 'wind' && isWindPatternCyclerActive) {
+            disableWindPatternCycler({ silent: true });
+        }
+    }
+
+    function preload() {
+        try { baseFont = loadFont("fonts/ALTPicaro-Regular.otf"); } catch (e) { }
+    }
+
+
+
+    function setup() {
+        pixelDensity(1);
+        createCanvas(windowWidth, windowHeight).parent('sketch-holder');
+        const button = createButton('click me').id('play-button');
+        button.position(0, 100);
+        button.mousePressed(play);
+        const stopButton = createButton('stop music').id('stop-button');
+        stopButton.position(0, 140);
+        stopButton.mousePressed(stopMusic);
+        fetchWeather();
+        yellow = new Riso('yellow');
+        red = new Riso('red');
+        blue = new Riso('SKYBLUE');
+        orange = new Riso('orange');
+        green = new Riso('fluorescentgreen');
+        purple = new Riso('purple');
+        pink = new Riso('fluorescentpink');
+        lightpink = new Riso('BISQUE');
+        mist = new Riso('mist');
+        indigo = new Riso('indigo');
+        indigo = new Riso('INDIGO');
+
+
+    }
+
+    function draw() {
+        background(255);
+        clearRiso();
+        const gridConfig = ensureGridConfig();
+        const fallbackColumnWidth = Math.min(width, Math.max(0, height / 4));
+        const columnWidth = gridConfig
+            ? Math.min(fallbackColumnWidth, Math.max(0, gridConfig.gridLeft))
+            : fallbackColumnWidth;
+        const headerBlockHeight = height / 4;
+        const tempRectTop = headerBlockHeight;
+        const tempRectHeight = headerBlockHeight;
+        const pressureRectTop = headerBlockHeight * 2;
+        const pressureRectHeight = headerBlockHeight;
+        const windRectTop = height - headerBlockHeight;
+        const windRectHeight = headerBlockHeight;
+        const pieFraction = getCloudPieFraction();
+        const tempDotCount = getTemperatureDotCount();
+        const pressureNormalized = getPressureNormalized();
+        const pressureValue = (typeof currentPressure === 'number' && !Number.isNaN(currentPressure))
+            ? Math.round(currentPressure)
+            : null;
+        const shapeScaleLimits = {
+            clearNote: getCellScaleLimiter(gridConfig, CLEAR_NOTE_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteOne: getCellScaleLimiter(gridConfig, NOTE_ONE_CIRCLE_DIAMETER) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteTwo: getCellScaleLimiter(gridConfig, NOTE_TWO_BASE_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteThree: getCellScaleLimiter(gridConfig, NOTE_THREE_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteFour: getCellScaleLimiter(gridConfig, NOTE_FOUR_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteFive: getCellScaleLimiter(gridConfig, NOTE_FIVE_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            noteSix: getCellScaleLimiter(gridConfig, NOTE_SIX_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER,
+            note808: getCellScaleLimiter(gridConfig, NOTE_808_BOUND_SIZE) * SHAPE_OVERSIZE_MULTIPLIER
+        };
+        if (yellow) {
+            yellow.push();
+            yellow.noStroke();
+            yellow.fill(255);
+            yellow.rect(0, 0, columnWidth, headerBlockHeight);
+            yellow.pop();
+        } else {
+            push();
+            noStroke();
+            fill('#f5e327');
+            rect(0, 0, columnWidth, headerBlockHeight);
+            pop();
+        }
+        if (pieFraction > 0) {
+            const pieStartAngle = -HALF_PI;
+            if (red) {
+                red.push();
+                red.noStroke();
+                red.fill(255);
+                red.translate(columnWidth / 2, headerBlockHeight / 2);
+                red.arc(0, 0, columnWidth, headerBlockHeight, pieStartAngle, pieStartAngle + TWO_PI * pieFraction, PIE);
+                red.pop();
+            } else {
+                push();
+                noStroke();
+                fill('#ff4b4b');
+                translate(columnWidth / 2, headerBlockHeight / 2);
+                arc(0, 0, columnWidth, headerBlockHeight, pieStartAngle, pieStartAngle + TWO_PI * pieFraction, PIE);
+                pop();
+            }
+        }
+        const cloudTextSize = Math.max(1, headerBlockHeight * CLOUD_TEXT_HEIGHT_FACTOR);
+        const cloudWordWidth = measureTextWidth(CLOUD_LABEL_TEXT, cloudTextSize);
+        const cloudScaleX = cloudWordWidth > 0 ? Math.min(1, columnWidth / cloudWordWidth) : 1;
+        const drawCloudLabel = target => {
+            target.push();
+            target.noStroke();
+            target.fill(255);
+            target.textAlign(CENTER, CENTER);
+            target.textSize(cloudTextSize);
+            if (baseFont && typeof target.textFont === 'function') {
+                target.textFont(baseFont);
+            }
+            target.translate(columnWidth / 2, headerBlockHeight / 2);
+            target.scale(cloudScaleX, 1);
+            target.text(CLOUD_LABEL_TEXT, 0, 0);
+            target.pop();
+        };
+        if (blue) {
+            drawCloudLabel(lightpink);
+        } else {
+            push();
+            noStroke();
+            fill('#2140de');
+            textAlign(CENTER, CENTER);
+            textSize(cloudTextSize);
+            if (baseFont) {
+                textFont(baseFont);
+            }
+            translate(columnWidth / 2, headerBlockHeight / 2);
+            scale(cloudScaleX, 1);
+            text(CLOUD_LABEL_TEXT, 0, 0);
+            pop();
+        }
+        if (green) {
+            green.push();
+            green.noStroke();
+            green.fill(255);
+            green.rect(0, tempRectTop, columnWidth, tempRectHeight);
+            green.pop();
+        } else {
+            push();
+            noStroke();
+            fill('#12b26a');
+            rect(0, tempRectTop, columnWidth, tempRectHeight);
+            pop();
+        }
+        if (tempDotCount > 0) {
+            const effectiveSpacing = Math.max(TEMP_DOT_DIAMETER, TEMP_DOT_SPACING);
+            const dotsPerRow = Math.max(1, Math.floor(columnWidth / effectiveSpacing));
+            const maxRows = Math.floor(tempRectHeight / effectiveSpacing);
+            const maxDots = dotsPerRow * Math.max(1, maxRows);
+            const dotsToDraw = Math.min(tempDotCount, maxDots);
+            const tempLabelSize = Math.max(
+                TEMP_LABEL_FONT_MIN,
+                effectiveSpacing * TEMP_LABEL_FONT_SCALE
+            );
+            for (let i = 0; i < dotsToDraw; i++) {
+                const row = Math.floor(i / dotsPerRow);
+                const col = i % dotsPerRow;
+                const label = String(i + 1);
+                const dotX = effectiveSpacing / 2 + col * effectiveSpacing;
+                const dotY = tempRectTop + effectiveSpacing / 2 + row * effectiveSpacing;
+                if (purple) {
+                    purple.push();
+                    purple.noStroke();
+                    purple.fill(255);
+                    purple.textAlign(CENTER, CENTER);
+                    purple.textSize(tempLabelSize);
+                    if (baseFont && typeof purple.textFont === 'function') {
+                        purple.textFont(baseFont);
+                    }
+                    purple.text(label, dotX, dotY);
+                    purple.pop();
+                } else {
+                    push();
+                    noStroke();
+                    fill('#7b2cbf');
+                    textAlign(CENTER, CENTER);
+                    textSize(tempLabelSize);
+                    if (baseFont) {
+                        textFont(baseFont);
+                    }
+                    text(label, dotX, dotY);
+                    pop();
+                }
+            }
+        }
+        if (pink) {
+            pink.push();
+            pink.noStroke();
+            pink.fill(255);
+            pink.rect(0, pressureRectTop, columnWidth, pressureRectHeight);
+            pink.pop();
+        } else {
+            push();
+            noStroke();
+            fill('#ff7cc8');
+            rect(0, pressureRectTop, columnWidth, pressureRectHeight);
+            pop();
+        }
+        const pressureTextSize = Math.max(1, pressureRectHeight * PRESSURE_TEXT_HEIGHT_FACTOR);
+        const pressureWordWidth = measureTextWidth(PRESSURE_LABEL_TEXT, pressureTextSize);
+        const baseScaleX = pressureWordWidth > 0 ? columnWidth / pressureWordWidth : 1;
+        const pressureWidthFactor = lerpValue(
+            PRESSURE_MAX_WIDTH_FACTOR,
+            PRESSURE_MIN_WIDTH_FACTOR,
+            pressureNormalized
+        );
+        const pressureScaleX = baseScaleX * pressureWidthFactor;
+        const pressureCenterY = pressureRectTop + pressureRectHeight / 2;
+        const drawPressureLabel = target => {
+            target.push();
+            target.noStroke();
+            target.fill(255);
+            target.textAlign(RIGHT, CENTER);
+            target.textSize(pressureTextSize);
+            if (baseFont && typeof target.textFont === 'function') {
+                target.textFont(baseFont);
+            }
+            target.translate(columnWidth, pressureCenterY);
+            target.scale(pressureScaleX, 1);
+            target.text(PRESSURE_LABEL_TEXT, 0, 0);
+            target.pop();
+        };
+        if (red) {
+            drawPressureLabel(red);
+        } else {
+            push();
+            noStroke();
+            fill('#ff4b4b');
+            textAlign(RIGHT, CENTER);
+            textSize(pressureTextSize);
+            if (baseFont) {
+                textFont(baseFont);
+            }
+            translate(columnWidth, pressureCenterY);
+            scale(pressureScaleX, 1);
+            text(PRESSURE_LABEL_TEXT, 0, 0);
+            pop();
+        }
+        if (pressureValue != null) {
+            const numberSize = pressureRectHeight * PRESSURE_NUMBER_SIZE_FACTOR;
+            const numberY = pressureRectTop + numberSize * 1.2;
+            const drawPressureNumber = target => {
+                target.push();
+                target.noStroke();
+                target.fill(255);
+                target.textAlign(CENTER, CENTER);
+                target.textSize(numberSize);
+                if (baseFont && typeof target.textFont === 'function') {
+                    target.textFont(baseFont);
+                }
+                target.text(String(pressureValue), columnWidth / 2, numberY);
+                target.pop();
+            };
+            if (mist) {
+                drawPressureNumber(mist);
+            } else if (purple) {
+                drawPressureNumber(purple);
+            } else {
+                push();
+                noStroke();
+                fill('#333333');
+                textAlign(CENTER, CENTER);
+                textSize(numberSize);
+                if (baseFont) {
+                    textFont(baseFont);
+                }
+                text(String(pressureValue), columnWidth / 2, numberY);
+                pop();
+            }
+        }
+        drawWindCompassPanel(0, windRectTop, columnWidth, windRectHeight);
+        drawLogShapeGridBackground(gridConfig);
+        if (clearNoteShapes.length) {
+            const clearScaleCap = shapeScaleLimits.clearNote || 1;
+            for (let i = clearNoteShapes.length - 1; i >= 0; i--) {
+                const shape = clearNoteShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * clearScaleCap;
+                if (yellow) {
+                    yellow.push();
+                    yellow.noFill();
+                    yellow.stroke(255);
+                    yellow.strokeWeight(CLEAR_NOTE_BORDER_WEIGHT * scaleFactor);
+                    yellow.translate(shape.x, shape.y);
+                    yellow.scale(scaleFactor);
+                    yellow.beginShape();
+                    CLEAR_NOTE_VERTICES.forEach(({ x, y }) => yellow.vertex(x, y));
+                    yellow.endShape(CLOSE);
+                    yellow.pop();
+                } else {
+                    push();
+                    noFill();
+                    stroke('#f5e327');
+                    strokeWeight(CLEAR_NOTE_BORDER_WEIGHT * scaleFactor);
+                    translate(shape.x, shape.y);
+                    scale(scaleFactor);
+                    beginShape();
+                    CLEAR_NOTE_VERTICES.forEach(({ x, y }) => vertex(x, y));
+                    endShape(CLOSE);
+                    pop();
+                }
+                if (red) {
+                    red.push();
+                    red.noStroke();
+                    red.fill(255);
+                    red.translate(shape.x, shape.y);
+                    red.scale(scaleFactor);
+                    red.beginShape();
+                    CLEAR_NOTE_VERTICES.forEach(({ x, y }) => red.vertex(x, y));
+                    red.endShape(CLOSE);
+                    red.pop();
+                } else {
+                    push();
+                    noStroke();
+                    fill('#ff4b4b');
+                    translate(shape.x, shape.y);
+                    scale(scaleFactor);
+                    beginShape();
+                    CLEAR_NOTE_VERTICES.forEach(({ x, y }) => vertex(x, y));
+                    endShape(CLOSE);
+                    pop();
+                }
+                drawVertexMarkers(CLEAR_NOTE_VERTICES, shape.x, shape.y, scaleFactor);
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    clearNoteShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteOneCircles.length) {
+            const noteOneScaleCap = shapeScaleLimits.noteOne || 1;
+            for (let i = noteOneCircles.length - 1; i >= 0; i--) {
+                const circle = noteOneCircles[i];
+                const scaleFactor = getLifecycleScale(circle.life, circle.maxLife) * noteOneScaleCap;
+                if (orange) {
+                    orange.noStroke();
+                    orange.fill(255);
+                    orange.push();
+                    orange.translate(circle.x, circle.y);
+                    orange.scale(scaleFactor);
+                    orange.ellipse(0, 0, NOTE_ONE_CIRCLE_DIAMETER, NOTE_ONE_CIRCLE_DIAMETER);
+                    orange.pop();
+                }
+                if (purple) {
+                    purple.noFill();
+                    purple.stroke(255);
+                    purple.strokeWeight(NOTE_ONE_BORDER_WEIGHT * scaleFactor);
+                    purple.push();
+                    purple.translate(circle.x, circle.y);
+                    purple.scale(scaleFactor);
+                    purple.ellipse(0, 0, NOTE_ONE_CIRCLE_DIAMETER, NOTE_ONE_CIRCLE_DIAMETER);
+                    purple.pop();
+                }
+                circle.life -= 1;
+                if (circle.life <= 0) {
+                    noteOneCircles.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteTwoDiamonds.length) {
+            const noteTwoScaleCap = shapeScaleLimits.noteTwo || 1;
+            for (let i = noteTwoDiamonds.length - 1; i >= 0; i--) {
+                const diamond = noteTwoDiamonds[i];
+                const scaleFactor = getLifecycleScale(diamond.life, diamond.maxLife) * noteTwoScaleCap;
+                if (green) {
+                    green.push();
+                    green.noStroke();
+                    green.fill(255);
+                    green.translate(diamond.x, diamond.y);
+                    green.rotate(PI / 4);
+                    green.scale(scaleFactor);
+                    green.rectMode(CENTER);
+                    green.rect(0, 0, NOTE_TWO_DIAMOND_WIDTH, NOTE_TWO_DIAMOND_HEIGHT, 0, NOTE_TWO_CORNER_RADIUS, 0, NOTE_TWO_CORNER_RADIUS);
+                    green.pop();
+                }
+                if (pink) {
+                    pink.push();
+                    pink.noFill();
+                    pink.stroke(255);
+                    pink.strokeWeight(NOTE_TWO_BORDER_WEIGHT * scaleFactor);
+                    pink.translate(diamond.x, diamond.y);
+                    pink.rotate(PI / 4);
+                    pink.scale(scaleFactor);
+                    pink.rectMode(CENTER);
+                    pink.rect(0, 0, NOTE_TWO_DIAMOND_WIDTH, NOTE_TWO_DIAMOND_HEIGHT, 0, NOTE_TWO_CORNER_RADIUS, 0, NOTE_TWO_CORNER_RADIUS);
+                    pink.pop();
+                }
+                drawVertexMarkers(NOTE_TWO_VERTICES, diamond.x, diamond.y, scaleFactor);
+                diamond.life -= 1;
+                if (diamond.life <= 0) {
+                    noteTwoDiamonds.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteThreeShapes.length) {
+            const noteThreeScaleCap = shapeScaleLimits.noteThree || 1;
+            for (let i = noteThreeShapes.length - 1; i >= 0; i--) {
+                const shape = noteThreeShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * noteThreeScaleCap;
+                if (pink) {
+                    pink.push();
+                    pink.noStroke();
+                    pink.fill(255);
+                    pink.translate(shape.x, shape.y);
+                    pink.scale(scaleFactor);
+                    pink.beginShape();
+                    NOTE_THREE_VERTICES.forEach(({ x, y }) => pink.vertex(x, y));
+                    pink.endShape(CLOSE);
+                    pink.pop();
+                }
+                if (yellow) {
+                    yellow.push();
+                    yellow.noFill();
+                    yellow.stroke(255);
+                    yellow.strokeWeight(NOTE_THREE_BORDER_WEIGHT * scaleFactor);
+                    yellow.translate(shape.x, shape.y);
+                    yellow.scale(scaleFactor);
+                    yellow.beginShape();
+                    NOTE_THREE_VERTICES.forEach(({ x, y }) => yellow.vertex(x, y));
+                    yellow.endShape(CLOSE);
+                    yellow.pop();
+                }
+                drawVertexMarkers(NOTE_THREE_VERTICES, shape.x, shape.y, scaleFactor);
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteThreeShapes.splice(i, 1);
+                }
+
+
+            }
+        }
+
+        if (noteFourShapes.length) {
+            const noteFourScaleCap = shapeScaleLimits.noteFour || 1;
+            for (let i = noteFourShapes.length - 1; i >= 0; i--) {
+                const shape = noteFourShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * noteFourScaleCap;
+                if (blue) {
+                    blue.push();
+                    blue.noStroke();
+                    blue.fill('#11e8e5');
+                    blue.translate(shape.x, shape.y);
+                    blue.scale(scaleFactor);
+                    blue.beginShape();
+                    NOTE_FOUR_VERTICES.forEach(({ x, y }) => blue.vertex(x, y));
+                    blue.endShape(CLOSE);
+                    blue.pop();
+                }
+                if (green) {
+                    green.push();
+                    green.noFill();
+                    green.stroke(255);
+                    green.strokeWeight(NOTE_FOUR_BORDER_WEIGHT * scaleFactor);
+                    green.translate(shape.x, shape.y);
+                    green.scale(scaleFactor);
+                    green.beginShape();
+                    NOTE_FOUR_VERTICES.forEach(({ x, y }) => green.vertex(x, y));
+                    green.endShape(CLOSE);
+                    green.pop();
+                }
+                drawVertexMarkers(NOTE_FOUR_VERTICES, shape.x, shape.y, scaleFactor);
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteFourShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteFiveShapes.length) {
+            const noteFiveScaleCap = shapeScaleLimits.noteFive || 1;
+            for (let i = noteFiveShapes.length - 1; i >= 0; i--) {
+                const shape = noteFiveShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * noteFiveScaleCap;
+                if (yellow) {
+                    yellow.push();
+                    yellow.noStroke();
+                    yellow.fill(255);
+                    yellow.translate(shape.x, shape.y);
+                    yellow.scale(scaleFactor);
+                    yellow.beginShape();
+                    NOTE_FIVE_VERTICES.forEach(({ x, y }) => yellow.vertex(x, y));
+                    yellow.endShape(CLOSE);
+                    yellow.pop();
+                }
+                if (pink) {
+                    pink.push();
+                    pink.noFill();
+                    pink.stroke(255);
+                    pink.strokeWeight(NOTE_FIVE_BORDER_WEIGHT * scaleFactor);
+                    pink.translate(shape.x, shape.y);
+                    pink.scale(scaleFactor);
+                    pink.beginShape();
+                    NOTE_FIVE_VERTICES.forEach(({ x, y }) => pink.vertex(x, y));
+                    pink.endShape(CLOSE);
+                    pink.pop();
+                }
+                drawVertexMarkers(NOTE_FIVE_VERTICES, shape.x, shape.y, scaleFactor);
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteFiveShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (noteSixShapes.length) {
+            const noteSixScaleCap = shapeScaleLimits.noteSix || 1;
+            for (let i = noteSixShapes.length - 1; i >= 0; i--) {
+                const shape = noteSixShapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * noteSixScaleCap;
+                if (purple) {
+                    purple.push();
+                    purple.noStroke();
+                    purple.fill(255);
+                    purple.translate(shape.x, shape.y);
+                    purple.scale(scaleFactor);
+                    purple.beginShape();
+                    NOTE_SIX_VERTICES.forEach(({ x, y }) => purple.vertex(x, y));
+                    purple.endShape(CLOSE);
+                    purple.pop();
+                }
+                if (pink) {
+                    pink.push();
+                    pink.noFill();
+                    pink.stroke(255);
+                    pink.strokeWeight(NOTE_SIX_BORDER_WEIGHT * scaleFactor);
+                    pink.translate(shape.x, shape.y);
+                    pink.scale(scaleFactor);
+                    pink.beginShape();
+                    NOTE_SIX_VERTICES.forEach(({ x, y }) => pink.vertex(x, y));
+                    pink.endShape(CLOSE);
+                    pink.pop();
+                }
+                drawVertexMarkers(NOTE_SIX_VERTICES, shape.x, shape.y, scaleFactor);
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    noteSixShapes.splice(i, 1);
+                }
+            }
+        }
+
+        if (note808Shapes.length) {
+            const note808ScaleCap = shapeScaleLimits.note808 || 1;
+            for (let i = note808Shapes.length - 1; i >= 0; i--) {
+                const shape = note808Shapes[i];
+                const scaleFactor = getLifecycleScale(shape.life, shape.maxLife) * note808ScaleCap;
+                if (green) {
+                    green.push();
+                    green.noStroke();
+                    green.fill(255);
+                    green.translate(shape.x, shape.y);
+                    green.scale(scaleFactor);
+                    green.beginShape();
+                    NOTE_808_VERTICES.forEach(({ x, y }) => green.vertex(x, y));
+                    green.endShape(CLOSE);
+                    green.pop();
+                } else {
+                    push();
+                    noStroke();
+                    fill('#12b26a');
+                    translate(shape.x, shape.y);
+                    scale(scaleFactor);
+                    beginShape();
+                    NOTE_808_VERTICES.forEach(({ x, y }) => vertex(x, y));
+                    endShape(CLOSE);
+                    pop();
+                }
+                if (blue) {
+                    blue.push();
+                    blue.noFill();
+                    blue.stroke(255);
+                    blue.strokeWeight(NOTE_808_BORDER_WEIGHT * scaleFactor);
+                    blue.translate(shape.x, shape.y);
+                    blue.scale(scaleFactor);
+                    blue.beginShape();
+                    NOTE_808_VERTICES.forEach(({ x, y }) => blue.vertex(x, y));
+                    blue.endShape(CLOSE);
+                    blue.pop();
+                } else {
+                    push();
+                    noFill();
+                    stroke('#2140de');
+                    strokeWeight(NOTE_808_BORDER_WEIGHT * scaleFactor);
+                    translate(shape.x, shape.y);
+                    scale(scaleFactor);
+                    beginShape();
+                    NOTE_808_VERTICES.forEach(({ x, y }) => vertex(x, y));
+                    endShape(CLOSE);
+                    pop();
+                }
+                drawVertexMarkers(NOTE_808_VERTICES, shape.x, shape.y, scaleFactor);
+                shape.life -= 1;
+                if (shape.life <= 0) {
+                    note808Shapes.splice(i, 1);
+                }
+            }
+        }
+
+
+        mist.cutout(pink);
+
+        drawRiso();
+
+    }
+
+    function getCloudPieFraction() {
+        if (typeof currentCloudCover !== 'number') return 0;
+        return constrain(currentCloudCover / 100, 0, 1);
+    }
+
+    function getTemperatureDotCount() {
+        if (typeof currentTempC !== 'number' || Number.isNaN(currentTempC)) return 0;
+        return Math.max(0, Math.round(currentTempC));
+    }
+
+    function getPressureNormalized() {
+        if (typeof currentPressure !== 'number' || Number.isNaN(currentPressure)) {
+            return 0.5;
+        }
+        if (PRESSURE_MAX_HPA <= PRESSURE_MIN_HPA) {
+            return 0.5;
+        }
+        return constrain(
+            (currentPressure - PRESSURE_MIN_HPA) / (PRESSURE_MAX_HPA - PRESSURE_MIN_HPA),
+            0,
+            1
+        );
+    }
+
+    function measureTextWidth(content, size) {
+        if (typeof content !== 'string' || !content.length || typeof textWidth !== 'function') {
+            return 0;
+        }
+        const clampedSize = Math.max(1, size || 1);
+        push();
+        textSize(clampedSize);
+        if (baseFont) {
+            textFont(baseFont);
+        }
+        const measured = textWidth(content);
+        pop();
+        return measured;
+    }
+
+    function drawWindCompassPanel(rectX, rectY, rectWidth, rectHeight) {
+        if (mist) {
+            mist.push();
+            mist.noStroke();
+            mist.fill(255);
+            mist.rect(rectX, rectY, rectWidth, rectHeight);
+            mist.pop();
+        } else {
+            push();
+            noStroke();
+            fill('#dfe3de');
+            rect(rectX, rectY, rectWidth, rectHeight);
+            pop();
+        }
+
+        const centerX = rectX + rectWidth / 2;
+        const centerY = rectY + rectHeight / 2;
+        const textSizeValue = Math.max(1, rectHeight * WIND_TEXT_HEIGHT_FACTOR);
+        const hasDirection = typeof currentWindDirectionDeg === 'number' && !Number.isNaN(currentWindDirectionDeg);
+        const rotationRadians = radians((hasDirection ? currentWindDirectionDeg : 0) - 90);
+        const drawWindLabel = target => {
+            target.push();
+            target.noStroke();
+            target.fill(255);
+            target.textAlign(CENTER, CENTER);
+            target.textSize(textSizeValue / 3);
+            if (baseFont && typeof target.textFont === 'function') {
+                target.textFont(baseFont);
+            }
+            target.translate(centerX, centerY);
+            target.rotate(rotationRadians);
+            target.scale(WIND_WIDTH_SQUISH_FACTOR, 6);
+            target.text(WIND_LABEL_TEXT, 0, 0);
+            target.pop();
+        };
+
+        if (blue) {
+            drawWindLabel(blue);
+        } else {
+            push();
+            noStroke();
+            fill('#2140de');
+            textAlign(CENTER, CENTER);
+            textSize(textSizeValue);
+            if (baseFont) {
+                textFont(baseFont);
+            }
+            translate(centerX, centerY);
+            rotate(rotationRadians);
+            scale(WIND_WIDTH_SQUISH_FACTOR, 1);
+            text(WIND_LABEL_TEXT, 0, 0);
+            pop();
+        }
+    }
+
+
+    function fetchWeather() {
+        fetch(WEATHER_URL)
+            .then(res => res.json())
+            .then(data => {
+                currentMain = data.weather?.[0]?.main || 'Clear';
+                currentCloudCover = typeof data.clouds?.all === 'number' ? data.clouds.all : null;
+
+                // Temperature (K → °C)
+                const tempK = data.main?.temp;
+                currentTempC = typeof tempK === 'number' ? (tempK - 273.15) : null;
+
+                // Barometric pressure in hPa
+                currentPressure = typeof data.main?.pressure === 'number'
+                    ? data.main.pressure
+                    : null;
+
+                // Wind speed (OpenWeather gives m/s unless you changed units)
+                const windMs = data.wind?.speed;
+                const windDeg = data.wind?.deg;
+                // convert m/s → knots for your table (1 m/s ≈ 1.94384 kn)
+                currentWindKnots = typeof windMs === 'number'
+                    ? windMs * 1.94384
+                    : null;
+                currentWindDirectionDeg = typeof windDeg === 'number'
+                    ? ((windDeg % 360) + 360) % 360
+                    : null;
+
+                console.log(
+                    'Weather:',
+                    currentMain,
+                    'Clouds:', currentCloudCover,
+                    'Temp (°C):', currentTempC,
+                    'Pressure (hPa):', currentPressure,
+                    'Wind (kn):', currentWindKnots,
+                    'Wind dir (deg):', currentWindDirectionDeg
+                );
+
+                // Play patterns driven by weather parameters
+                playCloudCoveragePattern(currentCloudCover);
+                playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+            })
+
+
+
+
+
+            .catch(err => {
+                console.error('Weather fetch failed', err);
+                currentMain = 'Clear';
+                currentCloudCover = null;
+                currentWindDirectionDeg = null;
+            });
+    }
+
+
+
+    function play() {
+        playCloudCoveragePattern(currentCloudCover);
+        playTemperaturePattern(currentTempC, currentPressure, currentWindKnots);
+    }
+
+
+    function triggerWeather() {
+        startWeather(currentMain);
+    }
+
+    function startWeather(main) {
+        const requestId = ++playerRequestId;
+        stopMusic();
+        const maybePlayer = (weatherPlayers[main] || weatherPlayers.Clear)();
+        if (typeof maybePlayer?.then === 'function') {
+            maybePlayer.then(player => {
+                if (requestId === playerRequestId) {
+                    currentPlayer = player;
+                } else if (player?.stop) {
+                    // stop late players that resolved after a newer request started
+                    player.stop();
+                }
+            }).catch(err => console.error('Failed to start pattern', err));
+        } else {
+            currentPlayer = maybePlayer;
+        }
+    }
+
+    function drawLogShapeGridBackground(config) {
+        if (
+            !config ||
+            !Number.isFinite(config.cellSize) ||
+            config.cellSize <= 0 ||
+            !Number.isFinite(config.maxColumns) ||
+            !Number.isFinite(config.maxRows)
+        ) {
+            return;
+        }
+        const { gridLeft, gridTop, cellSize, maxColumns, maxRows } = config;
+        for (let row = 0; row < maxRows; row++) {
+            for (let col = 0; col < maxColumns; col++) {
+                const x = gridLeft + col * cellSize;
+                const y = gridTop + row * cellSize;
+                if (mist) {
+                    mist.push();
+                    mist.noStroke();
+                    mist.fill(50);
+                    mist.rect(x, y, cellSize, cellSize);
+                    mist.pop();
+                } else {
+                    push();
+                    noStroke();
+                    fill('#dfe3de');
+                    rect(x, y, cellSize, cellSize);
+                    pop();
+                }
+            }
+        }
+    }
+
+    function stopMusic() {
+        if (currentPlayer?.stop) {
+            currentPlayer.stop();
+        }
+        if (typeof hush === 'function') {
+            hush();
+        }
+        currentPlayer = null;
+    }
+
+    function keyPressed() {
+        const handleArrow = direction => {
+            if (isCloudPatternCyclerActive) {
+                stepCloudPatternCycler(direction);
+                return true;
+            }
+            if (isTempPatternCyclerActive) {
+                stepTempPatternCycler(direction);
+                return true;
+            }
+            if (isPressurePatternCyclerActive) {
+                stepPressurePatternCycler(direction);
+                return true;
+            }
+            if (isWindPatternCyclerActive) {
+                stepWindPatternCycler(direction);
+                return true;
+            }
+            return false;
+        };
+
+        if (keyCode === LEFT_ARROW) {
+            if (handleArrow(-1)) return false;
+        }
+        if (keyCode === RIGHT_ARROW) {
+            if (handleArrow(1)) return false;
+        }
+    }
+
+    function keyTyped() {
+        if (key === 'c' || key === 'C') {
+            if (isCloudPatternCyclerActive) {
+                disableCloudPatternCycler();
+            } else {
+                enableCloudPatternCycler();
+            }
+            return false;
+        }
+
+        if (key === 't' || key === 'T') {
+            if (isTempPatternCyclerActive) {
+                disableTempPatternCycler();
+            } else {
+                enableTempPatternCycler();
+            }
+            return false;
+        }
+
+        if (key === 'p' || key === 'P') {
+            if (isPressurePatternCyclerActive) {
+                disablePressurePatternCycler();
+            } else {
+                enablePressurePatternCycler();
+            }
+            return false;
+        }
+
+        if (key === 'w' || key === 'W') {
+            if (isWindPatternCyclerActive) {
+                disableWindPatternCycler();
+            } else {
+                enableWindPatternCycler();
+            }
+            return false;
+        }
+
+        if (isCloudPatternCyclerActive || isTempPatternCyclerActive || isPressurePatternCyclerActive || isWindPatternCyclerActive) {
+            return false;
+        }
+
+        const idx = parseInt(key, 10) - 1;
+        if (idx >= 0 && idx < manualWeatherOrder.length) {
+            currentMain = manualWeatherOrder[idx];
+            console.log(`Manual weather override: ${currentMain}`);
+            triggerWeather();
+        }
+    }
+</script>
+
+<body>
+    <div id="sketch-holder"></div>
+
+</body>
+
+</html>

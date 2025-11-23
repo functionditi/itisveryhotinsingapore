@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<meta charset="utf-8" />
+<button id="play">Play</button>
+<button id="stop">Stop</button>
+<canvas id="viz" width="800" height="200"></canvas>
+
+<script src="https://unpkg.com/@strudel/web@1.0.3"></script>
+<script>
+    // bootstrap the audio engine & globals (note, s, hush, etc.)
+    initStrudel({
+        prebake: () => samples('github:tidalcycles/dirt-samples'),
+    });
+
+    // a pattern with built-in visual in the page background (optional)
+    //const pat = n('0 [2 <5 [[6],5]>] [4] 3*2').sound('jazz').punchcard({ smear: 1 });
+
+    // wire up controls
+    play.onclick = () => n('0 [2 <5 [[6],5]>] [4] 3*2').sound('jazz').punchcard({ smear: 1 }).play();
+    stop.onclick = () => hush();
+
+    // (optional) draw your own canvas visual using requestAnimationFrame
+    const ctx = viz.getContext('2d');
+    function loop(t) {
+        ctx.clearRect(0, 0, viz.width, viz.height);
+        // simple playhead bar synced to Strudel’s cycle time:
+        const ph = (performance.now() / 1000 * cps()) % 1; // cps() is available
+        ctx.fillRect(ph * viz.width, 0, 3, viz.height);
+        requestAnimationFrame(loop);
+    }
+    loop();
+</script>
+
+</html>

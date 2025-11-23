@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Roasted Console</title>
+</head>
+
+<body>
+    <h1>Open your browser console 🔥</h1>
+
+    <script>
+        const roastMessages = [
+            "Your code makes no sense.",
+            "Maybe you should sleep.",
+            "Go back to school.",
+            "???",
+            "Undefined.",
+            "Not even AI can save this.",
+            "Error 404: your coding logic.",
+            "I'm not mad, just disappointed.",
+            "Your code failed successfully."
+        ];
+
+        // Print 250 roast-style error messages
+        for (let i = 1; i <= 271; i++) {
+            const msg = roastMessages[i % roastMessages.length];
+            console.error(`${msg}`);
+        }
+    </script>
+</body>
+
+</html>
